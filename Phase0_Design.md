@@ -20,7 +20,7 @@ Phase 1 calibration and Phase 6 bench testing against the real containers.
 | Motorized valve (12V) — water main → boiler | 1 | Doubles as overflow safety shutoff. The only valve held open for the whole run |
 | Booster pump (12V, "100 GPD" 6800-type) — collector → reservoir | 1 | **Changed 2026-11-07** (replaces the motorized transfer valve). Own 12V supply and own pressure (demand) switch; **no Pico control line** |
 | 12V N/C solenoid valve — transfer (DIGITEN 1/4" RO inlet valve) | 1 | Downstream of the booster pump, on the old transfer-valve output. Opening it drops line pressure and the pump starts; closing it stops the pump. Open only during a transfer (2-3 gal) |
-| 12V magnetic (solenoid) valve — boiler refill | 1 | Not motorized; DC solenoid, switched via an opto-isolated MOSFET module, same as the other valve outputs |
+| 12V magnetic (solenoid) valve — boiler refill | 1 | Not motorized; DC solenoid, switched via an opto-isolated MOSFET module, same as the other valve outputs. **Each valve channel needs a 10 kΩ gate pull-down added — see §8** |
 | Boiler drain valve | 1 | **Manual valve, no Pico control** — hand-operated, used only when cleaning the distiller |
 | Boiler power relay/receptacle | 1 | |
 | TDS sensor — TDS-1 | 1 | Inline, distiller output → collector |
@@ -297,3 +297,191 @@ value — **must revert to 300 before real deployment**, tracked for Phase 6).
 - Covered by host tests in `tests/test_control.py`, which run the real
   `Pico/main.py` control step against scripted weights.
 
+
+## 8. Valve driver fail-safe: missing gate pull-down (found 2026-11-27)
+
+**Required board change before the full system runs unattended** (together with the flyback diodes in §8a).
+
+Each valve output (main GP19, refill GP18, transfer GP21) goes through one
+opto-MOSFET channel. Schematic: [`docs/ODM.png`](docs/ODM.png) (one channel),
+full board in [`docs/wqcs_v2.pdf`](docs/wqcs_v2.pdf) sheets 4-6. The PCB's net
+names still show the old roles:
+
+| GPIO | PCB net name (wqcs_v2) | Channel parts (opto / gate R / MOSFET / connector) | Current use |
+|---|---|---|---|
+| GP19 | BoilerDrainValve | U1 / R3 / Q1 / J4 (sheet 4) | Main supply valve (motorized) |
+| GP18 | BoileRefillValve | U2 / R5 / Q2 / J5 (sheet 5) | Boiler refill solenoid |
+| GP21 | SpareDriveCtrl | U3 / R11 / Q3 / J7 (sheet 6) | Transfer solenoid |
+
+Every channel is identical; the walk-through below uses channel 1's parts.
+
+```
+VP5 ─ R4 1k ─ U1 LED (BPC-817) ─ D1 indicator LED ─ IN ◄─ Pico GPIO (active low)
+VP12 ─ U1 collector;  U1 emitter ─ R3 499Ω ─ Q1 gate (IRF520)
+Q1 drain ─ J4-2 (coil −);  J4-1 = VP12 (coil +);  Q1 source ─ GND
+```
+
+**Problem.** Nothing ties Q1's gate to ground. When the opto is off, the gate
+floats. The design assumed a floating IN meant "valve off", but it doesn't:
+
+- **Observed 2026-11-27:** with the Pico **removed** and 12 V applied, the
+  refill solenoid, transfer solenoid and motorized main valve all
+  **energized**. The likely cause is the 12 V step on the drain coupling
+  through Q1's gate-drain capacitance onto the floating gate. With nothing to
+  discharge it, the gate stays above the IRF520's 2-4 V threshold.
+- A gate that was on stays charged when the opto turns off. So a Pico crash,
+  reset, reflash or unplug while a valve is open can leave that valve open.
+  For the main valve, that means uncontrolled water into the boiler.
+- The opto's dark current (from VP12) also trickles onto the gate, which can
+  slowly drift an "off" gate toward on.
+- After reset, the RP2040/RP2350 pins come up as inputs with a weak
+  (~50 kΩ) pull-down. That pull-down can let tens of µA through the opto LED.
+  With no gate pull-down, even that trickle can charge the gate while the Pico
+  boots.
+- A gate that floats part-way on leaves Q1 in its linear region. Q1 then gets
+  hot even though the coil still pulls in.
+
+Firmware can't fix any of this, because in each case the Pico isn't driving the
+pin. (`ActiveLowOutput` in `Pico/main.py` releases the pin, open-drain, to
+turn a valve off. That is still correct: the 5 V LED string sits below the
+3.3 V pin clamp, so a released pin doesn't light the opto.)
+
+**Fix.** On each of the three valve channels, add **10 kΩ from the MOSFET
+gate (pin 1) to GND (source, pin 3)**: Q1, Q2 and Q3. If a gate pad is hard
+to reach, the same resistor can go from that channel's opto emitter (U1/U2/U3
+pin 3) to GND instead; it works the same way through R3/R5/R11.
+- Opto on: the gate still sees about 12 V × 10k / 10.5k ≈ 11 V, so Q1 is
+  fully on.
+- Opto off: the gate is pulled to 0 V within microseconds. Dark current and
+  the reset pull-down then give only about 0.1 V.
+
+**Before fitting:** with power off, measure gate (Q1 pin 1) to GND. About
+10 kΩ means a pull-down is already there and the cause is something else.
+Open circuit confirms the problem. **Quick confirmation with power on:** with
+the Pico out and the valves energized, briefly hold 10 kΩ across gate to GND.
+The valve should drop out immediately.
+
+**Until it's fixed:** don't apply 12 V with the Pico removed. Treat a Pico
+reset while a valve is open as "valve may still be open".
+
+Verified by step 0 of `Phase2_BenchTest_Sequence.md`.
+
+### 8a. Flyback diodes across the coil connectors (added 2026-11-28)
+
+**Required board change.** The schematic has no clamp across J4/J5/J7. The
+diode drawn inside the IRF520 symbol is the MOSFET's own drain-source diode,
+and it does nothing against a coil's turn-off spike. Without a clamp, each
+time a valve turns off:
+- the coil voltage spikes until the IRF520 avalanches at about 100 V;
+- that spike, and the ringing after it, travel on the ground shared with the
+  Pico and the display. This can cause resets or UART garbage.
+
+**Part:** a 1 A, 40 V Schottky: **1N5819** (through-hole) or **SS14**
+(SMD, SMA). The 40 V rating is over three times 12 V, and the coil current
+(0.5 A or less) flows through the diode only briefly at turn-off. A 1N4007
+also works for plain on/off switching. Use the Schottky if the PWM hold in
+§7 is ever added, because a slow diode heats up at 200-1000 Hz.
+
+**Orientation (this matters):**
+- **Cathode (band) → pin 1** (+12 V, VP12).
+- **Anode → pin 2** (the MOSFET drain).
+- Fitted backwards, the diode shorts 12 V to ground every time the MOSFET
+  turns on. VP12 is unfused (F1 only protects VP5), so that would destroy
+  the diode or the MOSFET, and possibly the supply.
+
+**Placement:** across the valve's own terminals is best, because the
+spike's current loop stays short and the wiring radiates less. Across
+J4/J5/J7 on the board is fine for these cable lengths, and it fully
+protects the MOSFETs.
+
+| Connector | Load | Notes |
+|---|---|---|
+| J5 | Refill solenoid | Required. The solenoid closes a few ms slower; irrelevant here. |
+| J7 | Transfer solenoid | Required. Same as J5. |
+| J4 | Motorized main valve | Harmless if the polarity is right, and it absorbs motor switching noise. The valve has its own electronics, so this is margin rather than essential. Skip it only if the valve relies on polarity reversal, which one MOSFET can't do anyway. |
+
+**Check:** step 0 of `Phase2_BenchTest_Sequence.md`. Each valve should turn
+off cleanly, with no Pico or display reset and no burst of display link
+errors.
+
+## 9. Power distribution and powering the ESP32 display (from `docs/wqcs_v2.pdf`, 2026-11-28)
+
+**As built (sheet 2):**
+
+```
+J13 (12 V in) ─ VP12 ─┬─ MP1584EN buck (U4) ─ VBUS ─ F1 PTC ─ VP5 ─┬─ D4 PMEG2020 Schottky ─ Pico VSYS
+                      └─ valve coils (J4/J5/J7)                    ├─ opto LEDs R4/R8/R12 (3 valve channels)
+                                                                   ├─ TDS connectors J10, J11 (pin 3)
+                                                                   ├─ J12 pin 4 (boiler power / cooling fan connector)
+                                                                   └─ power LED D5 via R2 1k
+```
+
+- **VP5 is currently set to 3.7 V** (the MP1584 output), despite its name.
+  The Pico sees about 3.35 V on VSYS after D4, which is fine (VSYS accepts 1.8-5.5 V).
+- At 3.7 V each opto LED gets only about 0.7 mA, from
+  (3.7 − ~1.2 V opto − ~1.8 V indicator LED) / 1k. That's enough to switch,
+  but well below the ~1.8 mA it gets at 5 V.
+- The old PyPortal connector J14 carries GND (pin 1), GP0 = Pico UART TX
+  (pin 3) and GP1 = Pico UART RX (pin 4). As designed, pin 2 reached 3V3
+  through R10 (0 Ω) and R9 (not fitted, DNP), with 4.7k I2C pull-ups R6/R7 on
+  pins 3/4. So J14 provides no power as built.
+
+**Powering the ESP32-2432S032C display from this board.** The display needs
+5 V: its onboard 3.3 V regulator needs about 4.3-4.4 V or more in, so
+**3.7 V is too low**. The rework turns J14 into the display cable (power + UART):
+
+```
+                 before                               after
+3V3 ─ R10 0Ω ─┬─ R9 (DNP) ─ J14-2       VP5 ─ jumper ─┬─ D (Schottky, in R9's place) ─ J14-2
+              ├─ R7 4.7k ─ J14-4                      │  anode ◄ node    cathode ► J14-2
+              └─ R6 4.7k ─ J14-3                      (R10, R6, R7 removed)
+```
+
+**Rework steps** (R6, R7 and R10 already removed, 2026-11-28):
+1. **R10 must stay off.** It tied the R9/R6/R7 node to 3V3. If the node gets
+   wired to VP5 with R10 fitted, VP5 shorts straight onto the Pico's 3V3 rail.
+2. **Fit a Schottky diode in R9's place:** anode on the node side (the former
+   R10/R6/R7 junction), cathode toward J14 pin 2.
+   - Use a **≥1 A Schottky**, e.g. PMEG2020EH (the same part as D4, 2 A,
+     SOD-123F; it may sit at an angle across R9's pads), or an SS14 / 1N5819.
+   - **Not** a BAT54 or 1N4148. Those are 200-300 mA parts, and the display
+     peaks at about 0.5-0.8 A with WiFi bursts and the speaker.
+   - Check that the J14 pin 2 trace can carry ~0.5 A. It was routed for a
+     PyPortal 3.3 V feed, so it's probably fine.
+   - What the diode buys: like D4 does for the Pico, it stops the display's
+     USB 5 V from back-feeding VP5 when the display is plugged into a
+     computer for flashing.
+3. **Wire VP5 to the node.** R10's empty node-side pad is a convenient spot.
+   The other end goes to TP1 (VP5) or D4's anode.
+4. **Before powering:** with power off, measure VP5 to 3V3. It must **not**
+   be continuous; expect a few hundred Ω to kΩ through the loads. Measure
+   VP5 to J14 pin 2: it should read as a diode, conducting from VP5 to J14 pin 2 only.
+5. **Set the MP1584 to about 5.2 V** (measure at TP1). Unplug the Pico, the
+   display and any modules first; the trimpot is touchy, so turn it slowly.
+   The display then gets about 5.2 − 0.35 (diode) − ~0.2 (cable) ≈ 4.65 V,
+   which leaves headroom over its regulator's ~4.3-4.4 V minimum. At 5.05 V
+   it would get only ~4.5 V.
+   - Pico VSYS sees about 4.85 V after D4, within its 5.5 V limit.
+   - The opto LEDs get ~2 mA.
+6. **Check everything else on VP5 accepts 5.2 V:** the TDS modules (J10/J11)
+   and whatever is plugged into J12. Parts rated 3.3-5.5 V are fine.
+7. **Check F1's hold current** (it's marked on the part). Peak load with the
+   display goes from about 0.3 A to roughly 1 A. If F1 holds less than about
+   1 A, swap it for a 1.1 A+ hold PTC. The MP1584 module is good for about
+   2 A continuous.
+8. Fit a **470-1000 µF capacitor across 5 V and GND at the display end** of
+   the cable. This rides through WiFi transmit bursts.
+9. After the change, rerun step 0 of `Phase2_BenchTest_Sequence.md` (the
+   valve fail-safe). The opto drive current has changed.
+
+**UART lines without R6/R7.** UART doesn't need pull-ups, since both TX pins
+actively drive the line. The one side effect: while the Pico reboots, its TX
+pin (J14 pin 3) floats. The ESP32's RX is GPIO35, which is input-only with
+no internal pull-up, so it may pick up a few garbage bytes. Both firmwares
+already discard lines that fail to parse (`pico_link.py`, `Pico/main.py`),
+so at worst the display's link-error count goes up. If that's a nuisance,
+add a 4.7-10k pull-up from J14 pin 3 to 3V3. With R10 removed, that pull-up
+needs its own connection to 3V3, such as Pico pin 36.
+
+If anything on VP5 must stay at 3.7 V, use a second MP1584 module set to
+5 V, fed from VP12, just for the display.

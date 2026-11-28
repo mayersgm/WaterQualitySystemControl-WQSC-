@@ -22,8 +22,15 @@ class ActiveLowOutput:
     """Output for an opto-isolated MOSFET module (817C input stage: LED anode
     to VCC through 1k, cathode to IN), which switches on when IN is pulled LOW.
     Open-drain so "off" releases the pin rather than driving it high, which
-    could still leak through the opto LED if the module's VCC is 5V. value()
-    takes/returns the logical state (1 = on/energized), like a plain Pin."""
+    could still leak through the opto LED when VP5 is above 3.3V (it is 3.7V
+    as of 2026-11-28, ~5.2V once raised for the display -- Phase0_Design.md sec 9). value()
+    takes/returns the logical state (1 = on/energized), like a plain Pin.
+
+    Releasing the pin turns the opto off, but the MOSFET only turns off if the board
+    has a gate pull-down (10k gate->GND). Without one the gate floats and a
+    valve can stay or come on with the Pico reset or removed -- see
+    Phase0_Design.md sec 8 / docs/ODM.png,
+    docs/wqcs_v2.pdf sheets 4-6. Firmware can't cover that case."""
 
     def __init__(self, pin_num):
         self._pin = Pin(pin_num, Pin.OPEN_DRAIN, value=1)
