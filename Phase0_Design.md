@@ -456,23 +456,72 @@ J13 (12 V in) ─ VP12 ─┬─ MP1584EN buck (U4) ─ VBUS ─ F1 PTC ─ VP5 
 4. **Before powering:** with power off, measure VP5 to 3V3. It must **not**
    be continuous; expect a few hundred Ω to kΩ through the loads. Measure
    VP5 to J14 pin 2: it should read as a diode, conducting from VP5 to J14 pin 2 only.
-5. **Set the MP1584 to about 5.2 V** (measure at TP1). Unplug the Pico, the
+5. **Set the MP1584 to about 5.4 V** (measure at TP1). Unplug the Pico, the
    display and any modules first; the trimpot is touchy, so turn it slowly.
-   The display then gets about 5.2 − 0.35 (diode) − ~0.2 (cable) ≈ 4.65 V,
-   which leaves headroom over its regulator's ~4.3-4.4 V minimum. At 5.05 V
-   it would get only ~4.5 V.
-   - Pico VSYS sees about 4.85 V after D4, within its 5.5 V limit.
+   The display's P1 then sees about 5.4 − ~0.4 (diode) ≈ 5.0 V, the same as
+   USB gives it.
+   - **5.2 V was tried first (2026-11-30) and the display reset-looped**
+     on board power alone: the screen flashed every 2-3 s. With USB plugged
+     in it booted, and it kept running after USB was removed; a power cycle
+     brought the loop back. Cause: start-up current sags the 5 V, and the
+     display's power-bank chip drops out (see "Display power path" below).
+   - Pico VSYS sees about 5.05 V after D4, within its 5.5 V limit.
    - The opto LEDs get ~2 mA.
-6. **Check everything else on VP5 accepts 5.2 V:** the TDS modules (J10/J11)
-   and whatever is plugged into J12. Parts rated 3.3-5.5 V are fine.
+6. **Check everything else on VP5 accepts 5.4 V:** the TDS modules (J10/J11)
+   and whatever is plugged into J12. Parts rated to 5.5 V are fine.
 7. **Check F1's hold current** (it's marked on the part). Peak load with the
    display goes from about 0.3 A to roughly 1 A. If F1 holds less than about
    1 A, swap it for a 1.1 A+ hold PTC. The MP1584 module is good for about
    2 A continuous.
-8. Fit a **470-1000 µF capacitor across 5 V and GND at the display end** of
-   the cable. This rides through WiFi transmit bursts.
+8. Fit a **1000 µF (low-ESR, ≥10 V) capacitor directly across the display's
+   P1-1 (VIN) and P1-4 (GND)**. This rides through the start-up and WiFi
+   current bursts. A 470 µF was tried and didn't help much; 1000 µF is on
+   order (2026-12-01). Keep the 5 V and GND wires short and thick.
 9. After the change, rerun step 0 of `Phase2_BenchTest_Sequence.md` (the
    valve fail-safe). The opto drive current has changed.
+
+**J14 → display cable** (verified against the vendor schematic,
+[`docs/ESP32-2432S032/`](docs/ESP32-2432S032/)). The two ends use
+different connectors: J14 is a JST PH (2.0 mm, B4B-PH-K-S); the display's
+P1 and P3 are 1.25 mm 4-pin (HC-1.25-4PWT). So the cable is made up wire by
+wire, and it splits at the display end:
+
+| J14 pin | Signal (WQCS board) | Display pin | Display signal |
+|---|---|---|---|
+| 1 | GND | **P1-4** (and a second wire to **P3-4**, optional) | GND |
+| 2 | 5 V (VP5 through the Schottky in R9's place) | **P1-1** | VIN (5 V in) |
+| 3 | GP0 = **Pico UART0 TX** | **P3-3** | IO35 = **display RX** (`rx=35`, `pico_link.py`) |
+| 4 | GP1 = **Pico UART0 RX** | **P3-2** | IO22 = **display TX** (`tx=22`) |
+
+- TX crosses to RX in both directions. J14-4 goes to **P3-2**, not P3-4;
+  P3-4 is ground.
+- **Leave unconnected:**
+  - P3-1 (IO21).
+  - **P1-2 / P1-3.** These are TX/RX in the same positions as on P3, but
+    they're the ESP32's UART0. They carry the MicroPython console and boot
+    messages, and they're wired through 100 Ω (R5/R6) to the board's CH340
+    USB-serial chip, which actively drives the RX line. The Pico's TX would
+    fight it, and flashing over USB uses the same lines.
+  - **All of CN1.** **CN1 pin 1 is the 3.3 V rail.** 5 V there would go
+    straight onto the ESP32's 3.3 V supply.
+- The firmware already uses these pins on both ends (Pico GP0/GP1, display
+  IO22/IO35), so no firmware change is needed.
+
+**Display power path** (vendor schematic, MCU sheet):
+- **P1 VIN → Q1** (AO3401, a P-channel MOSFET with its gate grounded:
+  reverse-polarity protection only) → the display's 5 V node.
+- **USB VBUS → D1** (1N5819W Schottky) → the same 5 V node.
+- 5 V node → **U8, a power-bank chip** (battery charger plus 5 V booster for
+  the optional battery on P5; its pinout matches the IP5306, though the
+  sheet doesn't name the part) → two AMS1117-3.3 regulators (ESP32 and TFT).
+- With no battery fitted, U8 only passes VIN through. If VIN sags at
+  start-up, it drops its output and the ESP32 resets. That's the reset loop
+  described in step 5.
+- **Q1 does not block reverse current.** Once on, its channel conducts both
+  ways (TI SLVAE57, *Basics of Ideal Diodes*). With the WQCS board
+  unpowered and the display on USB, the path USB → D1 → Q1 → P1 VIN → J14-2
+  would try to power VP5, the Pico and the rest of the controller. The
+  Schottky in R9's place is what blocks this, so **keep it**.
 
 **UART lines without R6/R7.** UART doesn't need pull-ups, since both TX pins
 actively drive the line. The one side effect: while the Pico reboots, its TX

@@ -1,0 +1,2 @@
+Vendor (Sunton / Shenzhen Jingcai) documents for the ESP32-2432S032 display, V1.0 (2023-02-03).
+Source: https://github.com/kpeeem/3.2inch_ESP32-2432S032 (5-Schematic/, 2-Specification/), downloaded 2026-12-01.
