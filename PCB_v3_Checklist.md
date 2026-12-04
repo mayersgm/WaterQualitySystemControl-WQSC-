@@ -51,7 +51,7 @@ All four were verified 2026-12-03 in a full system simulation with VBUS at
   - the boiler relay on **GP11**;
   - the pressure switch on **GP13** (pull-up, switch to GND);
   - the valves on GP19 (main), GP18 (refill), GP21 (transfer);
-  - **GP16/GP17 kept free** for the TDS temperature sensor (C).
+  - **GP16 kept free** for the DS18B20 TDS temperature sensor (C); GP17 spare.
 - [ ] **Display connectors that match the display.** The display uses
   1.25 mm 4-pin connectors (power on P1, UART on P3). Choose one of:
   - two matching connectors on the board, so a plain cable runs to each;
@@ -69,14 +69,33 @@ All four were verified 2026-12-03 in a full system simulation with VBUS at
 
 ## C. Optional — later, after installation
 
-- [ ] **Temperature input for TDS compensation.** The firmware already
-  reserves GP16/GP17 (I2C0) for an SHT31. On the board, add a 4-pin header
-  (3V3, GND, SDA, SCL) with 4.7 kΩ pull-ups to 3V3.
-  - Note: TDS compensation needs the **water** temperature where the probe
-    sits. The SHT31 is an air temperature and humidity sensor. A waterproof
-    DS18B20 probe (1-Wire: one GPIO plus a 4.7 kΩ pull-up) measures the
-    water directly.
-  - To keep both options open, wire the header so it also suits a DS18B20 on
-    GP16, and fit the pull-up on that line.
-  - Firmware work is needed either way: read the sensor and apply the
-    compensation (usually about 2 % per °C, referenced to 25 °C).
+- [ ] **Temperature input for TDS compensation: a DS18B20 clamped to the
+  tube** (decided 2026-12-03).
+  - **Sensor:** a waterproof DS18B20 probe in a stainless sleeve (typically
+    6 mm × 30-50 mm), bare-wire version: red = 3V3, black = GND,
+    yellow = data. The stainless grade doesn't matter, because the probe
+    stays outside the tube.
+  - **Mounting:** on the stainless tube between the distiller and the
+    collector, as close to the TDS-1 probe as possible.
+    - Lay the probe **lengthwise along the tube** for the longest line of
+      contact, with thermal paste.
+    - Hold it with two cable ties or a hose clamp.
+    - Cover the probe and about 5 cm of tube on each side with foam pipe
+      insulation, so room air doesn't pull the reading down.
+    - Calibrate once against a thermometer in the collector's inlet stream,
+      and note the offset.
+  - **Board:** a 3-pin header (3V3, GND, DATA) with DATA on **GP16** and a
+    **4.7 kΩ pull-up from DATA to 3V3**. Power it from 3V3, not 5 V, so the
+    data line stays at the Pico's logic level. 1-Wire is fine over the few
+    metres of cable to the tube.
+  - **GP17 becomes spare.** It was reserved with GP16 as I2C0 for the SHT31,
+    which was dropped: it measures air, not the water.
+  - **Firmware (later):** read it with MicroPython's built-in `onewire` and
+    `ds18x20` modules. A conversion takes 750 ms, so start one per status cycle
+    and read it on the next. Then apply the compensation (usually about
+    2 %/°C, referenced to 25 °C). Also update the SHT31 reservation comments in
+    `Pico/main.py` and `Phase0_Design.md` §2.
+  - **Limits:** the distillate is only a trickle, so between drops the
+    reading lags and drifts toward room temperature. At distilled-water TDS
+    levels (under ~10 ppm), a few degrees of error moves the reading by a
+    fraction of a ppm. Compensation is a nice-to-have.
