@@ -22,8 +22,8 @@ class ActiveLowOutput:
     """Output for an opto-isolated MOSFET module (817C input stage: LED anode
     to VCC through 1k, cathode to IN), which switches on when IN is pulled LOW.
     Open-drain so "off" releases the pin rather than driving it high, which
-    could still leak through the opto LED when VP5 is above 3.3V (it is 3.7V
-    as of 2026-11-28, ~5.4V once raised for the display -- Phase0_Design.md sec 9). value()
+    could still leak through the opto LED when VP5 is above 3.3V (VBUS is set to
+    5.0V as of 2026-12-03, so VP5 is ~4.9V -- Phase0_Design.md sec 9). value()
     takes/returns the logical state (1 = on/energized), like a plain Pin.
 
     Releasing the pin turns the opto off, but the MOSFET only turns off if the board
@@ -80,18 +80,19 @@ all_outputs_off()
 # ---------------------------------------------------------------------------
 # Weight thresholds, grams post-tare — see Phase0_Design.md sec 3
 # ---------------------------------------------------------------------------
-BOILER_CAPACITY_G = 3785
-COLLECTOR_CAPACITY_G = 7570
-RESERVOIR_CAPACITY_G = 34065
+BOILER_CAPACITY_G = 3785       # 1 gal
+COLLECTOR_CAPACITY_G = 11356   # 3 gal (was 2 gal; changed 2026-12-02)
+RESERVOIR_CAPACITY_G = 11356   # 3 gal (was 9 gal; changed 2026-12-02)
 
 # Fixed safety limits -- NOT operator-adjustable.
-# BENCH TEST VALUES (only ~1-2kg of reference weight available) -- revert
-# every value marked "prod:" to the production number before Phase 6.
-BOILER_OVERFLOW_G = 900        # prod: 3700 -- hard safety cutoff, above any FULL setpoint
-COLLECTOR_OVERFLOW_G = 900     # prod: 7400 -- catches a transfer that never happens (valve/pump)
-RESERVOIR_OVERFLOW_G = 1200    # prod: 33500 -- catches a transfer valve stuck open
+# BENCH TEST VALUES -- revert every value marked "prod:" to the production
+# number before Phase 6. Overflow ceilings sized 2026-12-02 for the bench rig's
+# 1 gal (3785 g) tank on every scale; were 900/900/1200 g when only ~1-2 kg of
+# reference weight was available.
+BOILER_OVERFLOW_G = 3700       # prod: 3700 -- hard safety cutoff, above any FULL setpoint
+COLLECTOR_OVERFLOW_G = 3700    # prod: 10800 -- catches a transfer that never happens (valve/pump)
+RESERVOIR_OVERFLOW_G = 3700    # prod: 11000 -- catches a transfer valve stuck open
 DRY_TANK_FLOOR_G = 200         # heater never runs below this boiler weight
-REFILL_TIMEOUT_S = 90          # prod: 300 (10 for the step-6 timeout test)
 
 # Transfer-valve leak check (weight-based). With the transfer closed the
 # collector can only gain weight and the
@@ -116,10 +117,19 @@ DEFAULT_LIMITS = {
     "boiler_topoff": 300,      # prod: 3200 -- refill turns on below this (covers cold-start empty too)
     "boiler_full": 600,        # prod: 3600 -- refill turns off at/above this
     "collector_empty": 100,    # prod: 300
-    "collector_full": 500,     # prod: 7200
-    "reservoir_full": 1000,    # prod: 32000 -- usable reservoir capacity for the transfer rule
+    "collector_full": 500,     # prod: 10500
+    "reservoir_full": 1000,    # prod: 10800 -- usable reservoir capacity for the transfer rule
                                #   (must be >= COLLECTOR_OVERFLOW_G, see limits.py)
+    "reservoir_low": 300,      # prod: 3000 -- below this a transfer may start before the
+                               #   collector is FULL (0 = off)
+    "refill_timeout_s": 90,    # prod: 300 -- seconds; operator-adjustable since 2026-12-03
+                               #   because refill time depends on the supply pressure
 }
+# Smallest batch worth running the booster pump for. A transfer only starts if
+# the reservoir has at least this much room below FULL, and an early (reservoir
+# LOW) transfer only if the collector holds at least this much above EMPTY, so
+# the pump never cycles on a few grams.
+TRANSFER_MIN_BATCH_G = 200
 
 FAULT_KEYS = ("tds1", "overflow", "refill_timeout", "valve_stuck",
               "collector_overflow", "reservoir_overflow", "transfer_leak",
@@ -131,6 +141,18 @@ TDS_FAULT_PPM = 50             # carried over from old system's contamination th
 
 DEBOUNCE_CONFIRMS = 3           # consecutive control-loop passes to confirm a threshold crossing
 LOOP_PERIOD_S = 1.0
+# Stuck-solenoid check (pressure switch). After the main valve or refill
+# solenoid changes state, the line needs time to settle: the motorized main
+# valve has to travel, and pressure has to build (1.75-1.9 s measured
+# 2026-12-01 on the bench with the 100 GPD booster pump as the source) or
+# bleed off (<0.1 s). The check is skipped for VALVE_SETTLE_S after any valve
+# change, then needs STUCK_CONFIRMS consecutive bad passes, so pump pulsation
+# or a brief pressure dip (a 1.2 s dropout was seen on the bench) can't latch
+# it. Before this, a 3-pass debounce starting on the same pass that opened the
+# main valve raced the pressure build and latched valve_stuck on START.
+# Re-measure on mains pressure.
+VALVE_SETTLE_S = 10
+STUCK_CONFIRMS = 5
 # Core 1 forces every output off and stops sending status if core 0's control
 # loop hasn't completed a pass for this long (a blocked sensor read, or core 0
 # dead after an uncaught exception). Before 2026-10-01, core 1 kept re-sending
@@ -217,14 +239,17 @@ class Wqcs:
         self._db_collector_full = Debounce()
         self._db_collector_empty = Debounce()
         self._db_reservoir_full = Debounce()
+        self._db_reservoir_low = Debounce()
         self._db_collector_overflow = Debounce()
         self._db_reservoir_overflow = Debounce()
-        self._db_transfer_fits = Debounce()   # reservoir can take the whole collector
+        self._db_transfer_room = Debounce()   # reservoir has room for a batch
         self._db_transfer_leak = Debounce()
         self._db_tds1_fault = Debounce()
         self._db_tds2_alert = Debounce()
-        self._db_valve_stuck_open = Debounce()    # commanded closed, pressure still says flowing
-        self._db_valve_stuck_closed = Debounce()  # commanded open, pressure still says blocked
+        self._db_valve_stuck_open = Debounce(STUCK_CONFIRMS)    # commanded closed, pressure still says flowing
+        self._db_valve_stuck_closed = Debounce(STUCK_CONFIRMS)  # commanded open, pressure still says blocked
+        self._valve_state = None                  # (main_close, refill_open) last pass
+        self._valves_changed_ms = time.ticks_ms() # when either last changed
 
         self.last_status = {}
         self._beat = time.ticks_ms()   # core 0 heartbeat, written once per pass
@@ -442,10 +467,11 @@ class Wqcs:
         collector_full = self._db_collector_full.check(collector_g >= lim["collector_full"])
         collector_empty = self._db_collector_empty.check(collector_g <= lim["collector_empty"])
         reservoir_full = self._db_reservoir_full.check(reservoir_g >= lim["reservoir_full"])
+        reservoir_low = self._db_reservoir_low.check(reservoir_g < lim["reservoir_low"])
         # Capacity rule: a transfer only starts if the reservoir can take the
         # collector's entire contents, decided by weight up front.
-        fits = collector_g + reservoir_g <= lim["reservoir_full"]
-        transfer_fits = self._db_transfer_fits.check(fits)
+        room = reservoir_g + TRANSFER_MIN_BATCH_G <= lim["reservoir_full"]
+        transfer_room = self._db_transfer_room.check(room)
         tds1_bad = self._db_tds1_fault.check(tds1_ppm >= TDS_FAULT_PPM)
         tds2_bad = self._db_tds2_alert.check(tds2_ppm >= TDS_FAULT_PPM)
 
@@ -466,11 +492,11 @@ class Wqcs:
         any_fault = any(self.faults.values())
 
         # STANDBY: the collector is at/above FULL, whatever the reservoir holds
-        # (little headroom above FULL, and a 2-3 gal transfer takes minutes).
-        # Production pauses; if the whole collector fits in the reservoir the
-        # transfer drains it meanwhile, and production resumes once the
-        # collector drops below FULL. If it doesn't fit, STANDBY holds until
-        # the reservoir is drawn down.
+        # (little headroom above FULL, and a 3 gal transfer takes minutes).
+        # Production pauses; if the reservoir has room the transfer drains the
+        # collector meanwhile, and production resumes once the collector drops
+        # below FULL. If the reservoir is full, STANDBY holds until it is drawn
+        # down.
         downstream_full = collector_full
 
         main_close = any_fault or downstream_full or not active
@@ -487,7 +513,7 @@ class Wqcs:
             self.refill_open = False
             self.refill_started_at = None
         if self.refill_open and self.refill_started_at is not None:
-            if time.ticks_diff(time.ticks_ms(), self.refill_started_at) > REFILL_TIMEOUT_S * 1000:
+            if time.ticks_diff(time.ticks_ms(), self.refill_started_at) > lim["refill_timeout_s"] * 1000:
                 self.faults["refill_timeout"] = True
                 self.refill_open = False
                 self.refill_started_at = None
@@ -495,8 +521,14 @@ class Wqcs:
 
         # ---- stuck-solenoid cross-check via the pressure switch --------------
         # Only meaningful with the main valve actually open (source pressure
-        # present); with it closed there's nothing to read either way.
-        if not main_close:
+        # present); with it closed there's nothing to read either way. Skipped
+        # while the line settles after any valve change (see VALVE_SETTLE_S).
+        valve_state = (main_close, self.refill_open)
+        if valve_state != self._valve_state:
+            self._valve_state = valve_state
+            self._valves_changed_ms = time.ticks_ms()
+        settled = time.ticks_diff(time.ticks_ms(), self._valves_changed_ms) >= VALVE_SETTLE_S * 1000
+        if not main_close and settled:
             stuck_open = self._db_valve_stuck_open.check(not self.refill_open and not pressure_detected)
             stuck_closed = self._db_valve_stuck_closed.check(self.refill_open and pressure_detected)
             if stuck_open or stuck_closed:
@@ -521,8 +553,17 @@ class Wqcs:
         # collector overflow does NOT block it: transferring relieves it.
         blocked = (self.faults["tds1"] or self.faults["transfer_leak"]
                    or self.faults["transfer_stall"] or self.faults["reservoir_overflow"])
+        # Starts when the collector is FULL, or early when the reservoir is
+        # below LOW and the collector holds a useful batch, and only if the
+        # reservoir has room for at least a batch. It moves whatever fits:
+        # it stops at collector EMPTY or reservoir FULL, whichever comes
+        # first, and the next batch starts once the reservoir is drawn down.
+        # (Until 2026-12-02 it waited until the WHOLE collector fit, which
+        # with equal 3 gal tanks meant waiting for a near-empty reservoir.)
+        early = (reservoir_low
+                 and collector_g >= lim["collector_empty"] + TRANSFER_MIN_BATCH_G)
         if (not self.transfer_active and active and not blocked
-                and collector_full and transfer_fits):
+                and (collector_full or early) and transfer_room):
             self.transfer_active = True
             self._leak_ref_collector = self._leak_ref_reservoir = None
         if self.transfer_active and (not active or blocked or collector_empty or reservoir_full):

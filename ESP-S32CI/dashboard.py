@@ -30,7 +30,7 @@ STATE_STYLE = {
 MARKERS = {
     "boiler": ("boiler_topoff", "boiler_full"),
     "collector": ("collector_empty", "collector_full"),
-    "reservoir": ("reservoir_full",),
+    "reservoir": ("reservoir_low", "reservoir_full"),
 }
 
 
@@ -40,7 +40,7 @@ class _Vessel:
     limits arrive). The % label can exceed 100 and the bar turns amber at/over
     FULL, so overfill stays visible."""
 
-    def __init__(self, parent, name, title, x):
+    def __init__(self, parent, name, title, x, pct_on_title=True):
         self.name = name
         self.full = None
         self.g = None
@@ -67,12 +67,14 @@ class _Vessel:
         self.grams = w.label(self.panel, "--", w.FONT_M)
         self.grams.set_pos(6, BAR_Y + BAR_H + 4)
         self.pct = w.label(self.panel, "", color=w.MUTED)
-        self.pct.set_pos(56, 3)
-        self.room = None
-        if name == "reservoir":
-            # "no room" line: above it, a full collector no longer fits
-            self.room = w.box(self.panel, 4, BAR_Y, 48, 2, w.TEAL, radius=0)
-            self.room.add_flag(lv.obj.FLAG.HIDDEN)
+        if pct_on_title:
+            # short title ("BOILER"); the right column below is full of icons
+            self.pct.set_pos(56, 3)
+        else:
+            # "COLLECTOR"/"RESERVOIR" fill the title row, so the % goes at the
+            # right of the weight line; right-aligned so it stays put as the
+            # text width changes
+            self.pct.align(lv.ALIGN.BOTTOM_RIGHT, -6, -6)
 
     def _pct(self, g):
         scale = self.full or w.CAPACITY[self.name]
@@ -102,18 +104,10 @@ class _Vessel:
         for key, m in self.markers.items():
             if key in limits:
                 m.set_y(self._y(self._pct(limits[key])))
-                m.remove_flag(lv.obj.FLAG.HIDDEN)
+                # a 0 setpoint (reservoir LOW off) would sit on the bar floor
+                w.set_hidden(m, not limits[key])
         if self.g is not None:
             self.set_weight(self.g)   # rescale the bar to the new FULL
-
-    def set_room_line(self, room_g):
-        """Reservoir only: level above which a full collector won't fit."""
-        if self.room is None or self.full is None:
-            return
-        y = self._y(self._pct(room_g))
-        if w.changed(self.room, "y", y):
-            self.room.set_y(y)
-        w.set_hidden(self.room, False)
 
 
 class _Tile:
@@ -156,8 +150,8 @@ class Dashboard:
 
         self.vessels = {
             "boiler": _Vessel(self.scr, "boiler", "BOILER", 2),
-            "collector": _Vessel(self.scr, "collector", "COLLECTOR", 108),
-            "reservoir": _Vessel(self.scr, "reservoir", "RESERVOIR", 214),
+            "collector": _Vessel(self.scr, "collector", "COLLECTOR", 108, pct_on_title=False),
+            "reservoir": _Vessel(self.scr, "reservoir", "RESERVOIR", 214, pct_on_title=False),
         }
         bp = self.vessels["boiler"].panel
         self.main_valve = Valve(bp, 54, 18, "MAIN")
@@ -220,9 +214,6 @@ class Dashboard:
 
         for name, v in self.vessels.items():
             v.set_weight(s.get(name + "_g"))
-        res, coll_g = self.vessels["reservoir"], s.get("collector_g")
-        if res.full is not None and coll_g is not None:
-            res.set_room_line(res.full - max(0, coll_g))
 
         valves = s.get("valves", {})
         self.main_valve.set_active(bool(valves.get("main")))

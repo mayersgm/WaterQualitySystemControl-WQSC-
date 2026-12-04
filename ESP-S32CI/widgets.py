@@ -20,7 +20,7 @@ PURPLE = lv.color_hex(0x6A1B9A)
 DARK_TEXT = lv.color_hex(0x10151A)
 
 # Vessel capacities (grams of water), Phase0_Design.md sec 3.
-CAPACITY = {"boiler": 3785, "collector": 7570, "reservoir": 34065}
+CAPACITY = {"boiler": 3785, "collector": 11356, "reservoir": 11356}  # 1 / 3 / 3 gal
 
 
 def screen():

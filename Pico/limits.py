@@ -1,13 +1,20 @@
-"""Operator-adjustable vessel water-level limits (grams, post-tare).
+"""Operator-adjustable vessel water-level limits (grams, post-tare), plus the
+boiler refill timeout (seconds), which depends on the supply pressure.
 
 Only fill/drain setpoints are adjustable here. The hard safety limits (each
 vessel's overflow ceiling, the dry-tank heater floor) are fixed constants
 passed in by the caller and are never operator-settable; every change is
 validated against them before it is applied or persisted.
 
-reservoir_full doubles as the reservoir's usable capacity: a transfer only
-starts when the reservoir can take the collector's entire contents without
-exceeding it (see Pico/main.py).
+reservoir_full doubles as the reservoir's usable capacity: a transfer stops
+there (moving whatever fits) and the next one waits until there's room again
+(see Pico/main.py).
+
+reservoir_low is an extra, earlier transfer trigger: once the reservoir drops
+below it, a transfer may start before the collector is FULL (as long as the
+collector holds a useful batch). It never blocks a transfer,
+so it can't recreate the gap the old reservoir LOW gate had (removed
+2026-09-29). 0 turns it off.
 """
 import json
 
@@ -17,10 +24,17 @@ KEYS = (
     "collector_empty",  # transfer stops at/below this
     "collector_full",   # transfer may start at/above this
     "reservoir_full",   # usable reservoir capacity; transfer stops at/above this
+    "reservoir_low",    # transfer may start early below this (0 = off)
+    "refill_timeout_s",  # seconds; a refill still running after this faults
 )
 
 MIN_GAP_G = 200         # minimum hysteresis between paired on/off setpoints
 OVERFLOW_MARGIN_G = 100  # every FULL must stay this far below its overflow ceiling
+# Refill timeout bounds. It only catches a refill that never finishes (supply
+# off/low, valve not opening); overfilling is caught by the fixed boiler
+# overflow ceiling regardless, so a long timeout is not an overfill risk.
+REFILL_TIMEOUT_MIN_S = 10   # short enough for the bench timeout test
+REFILL_TIMEOUT_MAX_S = 1800
 
 # Rejection reasons are shown to the operator on the HMI, so they use the
 # HMI's names for each setting and state the allowed value.
@@ -51,23 +65,21 @@ class Limits:
                 return "missing " + k
             if not isinstance(v[k], (int, float)) or v[k] < 0:
                 return k + " must be a non-negative number"
+        if not REFILL_TIMEOUT_MIN_S <= v["refill_timeout_s"] <= REFILL_TIMEOUT_MAX_S:
+            return "Refill timeout must be %d-%d s" % (REFILL_TIMEOUT_MIN_S, REFILL_TIMEOUT_MAX_S)
         if v["boiler_topoff"] < self.dry_floor_g:
             return "Boiler refill level min %d g (dry-tank floor)" % self.dry_floor_g
         if v["boiler_topoff"] + MIN_GAP_G > v["boiler_full"]:
             return "Boiler FULL must be %d g above the refill level" % MIN_GAP_G
         if v["collector_empty"] + MIN_GAP_G > v["collector_full"]:
             return "Collector FULL must be %d g above EMPTY" % MIN_GAP_G
+        if v["reservoir_low"] and v["reservoir_low"] + MIN_GAP_G > v["reservoir_full"]:
+            return "Reservoir capacity must be %d g above LOW" % MIN_GAP_G
         for vessel in ("boiler", "collector", "reservoir"):
             ceiling = self.overflow[vessel] - OVERFLOW_MARGIN_G
             if v[vessel + "_full"] > ceiling:
                 return "%s max %d g (overflow at %d g)" % (
                     FULL_NAMES[vessel], ceiling, self.overflow[vessel])
-        if v["reservoir_full"] < self.overflow["collector"]:
-            # the collector can legitimately hold up to its overflow ceiling;
-            # an empty reservoir must be able to take all of it, or a transfer
-            # could never fit and production would stay in STANDBY forever
-            return "Reservoir capacity min %d g (must hold a full collector)" % (
-                self.overflow["collector"])
         return None
 
     def update(self, changes):

@@ -1,7 +1,7 @@
 # Phase 2 Bench Test Sequence
 
-Prerequisites: wiring per `Phase0_Design.md` §6, `REFILL_TIMEOUT_S=10` in
-`Pico/main.py`, TDS-1/TDS-2 grounded, ESP32 terminal connected and able to
+Prerequisites: wiring per `Phase0_Design.md` §6, Refill timeout set to 10 s on
+the LEVELS screen (restore it afterwards), TDS-1/TDS-2 grounded, ESP32 terminal connected and able to
 send command lines / show the JSON status stream over UART.
 
 Legend: G=green LED (main valve), B=blue LED (transfer valve), R=red LED
@@ -81,7 +81,7 @@ Also rerun after any change to the VP5 voltage (§9). See `Phase0_Design.md` §8
   next loop (assuming the pressure-switch wiring is restored to normal).
 
 ## 6. Refill timeout fault
-- With `REFILL_TIMEOUT_S=10`, hold boiler weight steady below 3200g (don't
+- With the Refill timeout set to 10 s (LEVELS screen), hold boiler weight steady below 3200g (don't
   let it reach FULL) for >10s while RLY is on.
 - **Expect**: `fault.refill_timeout` latches, RLY/G/R force off, `state:
   FAULT`. `ACK` to clear.

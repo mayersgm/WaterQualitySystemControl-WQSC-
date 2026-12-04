@@ -15,8 +15,8 @@ Phase 1 calibration and Phase 6 bench testing against the real containers.
 | HX711 ADC | 3 | 1 per scale (4 cells → 1 summing junction box → 1 HX711) |
 | Junction box (4-cell summing) | 3 | One per scale platform |
 | 1 gal distiller boiler + cooling system | 1 | Existing design intent (condenser fan) |
-| 2 gal water collection jar | 1 | |
-| 9 gal storage reservoir | 1 | |
+| 3 gal water collection jar | 1 | Changed 2026-12-02 (was 2 gal) |
+| 3 gal storage reservoir | 1 | Changed 2026-12-02 (was 9 gal) |
 | Motorized valve (12V) — water main → boiler | 1 | Doubles as overflow safety shutoff. The only valve held open for the whole run |
 | Booster pump (12V, "100 GPD" 6800-type) — collector → reservoir | 1 | **Changed 2026-11-07** (replaces the motorized transfer valve). Own 12V supply and own pressure (demand) switch; **no Pico control line** |
 | 12V N/C solenoid valve — transfer (DIGITEN 1/4" RO inlet valve) | 1 | Downstream of the booster pump, on the old transfer-valve output. Opening it drops line pressure and the pump starts; closing it stops the pump. Open only during a transfer (2-3 gal) |
@@ -91,8 +91,8 @@ chatter at the boundary.
 | Vessel | Nominal capacity | EMPTY / LOW | FULL (target) | Notes |
 |---|---|---|---|---|
 | Boiler (1 gal ≈ 3785 g) | 3785 g | < 200 g | 3600 g (~95%) | `TOPOFF` refill triggers below ~3200 g during active distillation (mid-cycle top-off vs. cold-start full fill — same distinction the old MIN/MID/MAX logic made, now continuous) |
-| Collector (2 gal ≈ 7570 g) | 7570 g | < 300 g | 7200 g (~95%) | Transfer opens once FULL **and** the reservoir can take the whole collector (reservoir + collector ≤ reservoir FULL). Fixed overflow fault at 7400 g. |
-| Reservoir (9 gal ≈ 34065 g) | 34065 g | < 500 g | 32000 g (~94%) | FULL = usable capacity (operator-adjustable): a transfer only starts if the whole collector fits under it, and stops at FULL. Fixed overflow fault at 33500 g. |
+| Collector (3 gal ≈ 11356 g) | 11356 g | < 300 g | 10500 g (~92%) | Transfer opens once FULL **and** the reservoir has room for a batch (reservoir + 200 g ≤ reservoir FULL); it moves whatever fits (§7). Fixed overflow fault at 10800 g. |
+| Reservoir (3 gal ≈ 11356 g) | 11356 g | LOW 3000 g (operator-adjustable, 0 = off) | 10800 g (~95%) | FULL = usable capacity (operator-adjustable): a transfer stops at FULL, and the next starts once there is room for a 200 g batch. Below LOW a transfer may start before the collector is FULL (§7). Fixed overflow fault at 11000 g. |
 
 ## 4. UART protocol (Pico ↔ ESP32)
 
@@ -117,7 +117,11 @@ RESET_LIMITS                       # restore default setpoints
 ```
 Adjustable keys (`Pico/limits.py`): `BOILER_TOPOFF`, `BOILER_FULL`,
 `COLLECTOR_EMPTY`, `COLLECTOR_FULL`, `RESERVOIR_FULL` (the reservoir's usable
-capacity for the transfer rule; shown as "Reservoir capacity" on the HMI). They're
+capacity for the transfer rule; shown as "Reservoir capacity" on the HMI),
+`RESERVOIR_LOW` (early-transfer trigger, 0 = off; must be 200 g below
+`RESERVOIR_FULL` when set), and `REFILL_TIMEOUT_S` (seconds, 10-1800; "Refill
+timeout" on the HMI, adjustable since 2026-12-03 because how long a refill
+takes depends on the supply pressure). They're
 persisted to `limits.json` on the Pico. The hard safety limits are **not**
 adjustable: the boiler overflow ceiling, the dry-tank heater floor and the
 vessel capacities. Every change is validated against them: paired setpoints
@@ -130,7 +134,7 @@ values unchanged.
 `RESET_LIMITS`, not part of the 1 Hz status stream):
 ```json
 {"limits":{"boiler_topoff":3200,"boiler_full":3600,"collector_empty":300,
- "collector_full":7200,"reservoir_full":32000},
+ "collector_full":10500,"reservoir_full":10800,"reservoir_low":3000},
  "ok":true,"err":null}
 ```
 On rejection, `ok` is false, `err` gives the reason, and `limits` shows the
@@ -140,7 +144,7 @@ unchanged values. `PicoLink` routes these lines to `last_limits`, not
 **Status, Pico → ESP32** (JSON per line, pushed at ~1 Hz from core 1):
 ```json
 {"cmd":"START","state":"RUN","temp_f":172.4,"tds1_ppm":8,"tds2_ppm":11,
- "boiler_g":3550,"collector_g":7100,"reservoir_g":31500,
+ "boiler_g":3550,"collector_g":10400,"reservoir_g":300,
  "valves":{"main":0,"refill":0,"transfer":1},
  "pressure_sw":true,
  "heater":1,
@@ -158,7 +162,7 @@ the FIFO).
 `cmd` is what the operator last sent; `state` is what the system is actually
 doing right now, one of:
 - `RUN` — actively distilling (`START`, downstream not full) or sterilizing (`STERILIZE`)
-- `STANDBY` — commanded `START` but paused because the collector is at/above FULL, whatever the reservoir holds. If the whole collector fits in the reservoir (reservoir + collector ≤ reservoir FULL) the transfer drains it meanwhile (HMI: "STANDBY - transferring"), otherwise it waits for the reservoir to be drawn down ("STANDBY - no room"). Production resumes once the collector drops below FULL.
+- `STANDBY` — commanded `START` but paused because the collector is at/above FULL, whatever the reservoir holds. If the reservoir has room the transfer drains the collector meanwhile (HMI: "STANDBY - transferring"), otherwise it waits for the reservoir to be drawn down ("STANDBY - no room"). Production resumes once the collector drops below FULL.
 - `STOPPED` — `STOP`
 - `EMPTY` — `EMPTY` (parked for manual draining)
 - `FAULT` — any of the four recoverable faults below is latched
@@ -258,19 +262,36 @@ the latching TDS-1 fault); thermistor (GP26) can be left floating (harmless
 above) stands in for the operator, sending commands and displaying status
 once its firmware exists.
 
-`REFILL_TIMEOUT_S` is temporarily set to **10** in `Pico/main.py` (bench-only
-value — **must revert to 300 before real deployment**, tracked for Phase 6).
+The refill timeout is operator-adjustable (LEVELS screen, 10-1800 s). Its
+bench default is 90 s; the production default is **300 s** (tracked for Phase 6
+with the other `prod:` values). An overfill is caught by the fixed boiler
+overflow ceiling whatever the timeout is set to.
 
 ## 7. Transfer rule and collector/reservoir protection (added 2026-09-29)
 
-- A transfer starts only when the collector is FULL **and** the reservoir can take
-  the collector's entire contents: `reservoir + collector ≤ reservoir FULL`. It
-  stops when the collector reaches EMPTY or the reservoir reaches FULL.
-  Production pauses (STANDBY) whenever the collector is at/above FULL, even
-  while a transfer that fits is draining it (user rule 2026-09-29). This
-  replaced the old reservoir LOW trigger, which left a gap: with the reservoir
-  between LOW and FULL, a full collector neither transferred nor paused
-  production, and could overflow.
+- A transfer starts when the collector is FULL **and** the reservoir has room
+  for at least a batch: `reservoir + 200 g ≤ reservoir FULL`
+  (`TRANSFER_MIN_BATCH_G`, so the booster pump never cycles on a few grams). It
+  **moves whatever fits**, stopping when the collector reaches EMPTY or the
+  reservoir reaches FULL, whichever comes first; the next batch starts once the
+  reservoir has been drawn down by a batch. Production pauses (STANDBY)
+  whenever the collector is at/above FULL, even while a transfer is draining
+  it (user rule 2026-09-29).
+- **History.** 2026-09-29 to 2026-12-02 a transfer waited until the reservoir
+  could take the collector's *entire* contents. With a 9 gal reservoir that was
+  fine; with the 3 gal reservoir (same size as the collector) a full collector
+  only fit into a near-empty reservoir, so production sat in STANDBY. That rule
+  in turn replaced an older reservoir LOW gate, which left a gap: with the
+  reservoir between LOW and FULL, a full collector neither transferred nor
+  paused production, and could overflow. The "reservoir capacity must hold a
+  full collector" limit check went with the whole-collector rule.
+- **Reservoir LOW, re-added 2026-12-02 as an early trigger, not a gate.** When
+  the reservoir is below `RESERVOIR_LOW` (debounced), a transfer may also start
+  before the collector is FULL, provided the collector holds at least
+  `COLLECTOR_EMPTY + 200 g` (`TRANSFER_MIN_BATCH_G`) and the reservoir has room
+  for a batch. It runs to collector EMPTY or
+  reservoir FULL like any other transfer, and production continues meanwhile.
+  It only ever adds a reason to transfer, so the old gap above can't return.
 - The transfer is **blocked** while TDS-1, reservoir-overflow, transfer-leak or transfer-stall
   faults are latched, so suspect distillate or a suspect valve never moves water
   into the reservoir. A collector overflow does not block it, since transferring
@@ -416,9 +437,18 @@ J13 (12 V in) ─ VP12 ─┬─ MP1584EN buck (U4) ─ VBUS ─ F1 PTC ─ VP5 
                                                                    └─ power LED D5 via R2 1k
 ```
 
-- **VP5 is currently set to 3.7 V** (the MP1584 output), despite its name.
-  The Pico sees about 3.35 V on VSYS after D4, which is fine (VSYS accepts 1.8-5.5 V).
-- At 3.7 V each opto LED gets only about 0.7 mA, from
+**As reworked (2026-12-03):** the display is fed from VBUS, ahead of F1, so
+F1 only carries the Pico and the small VP5 loads:
+
+```
+MP1584 (U4) ─ VBUS (5.0 V) ─┬─ F1 PTC ─ VP5 (~4.9 V) ─ D4 ─ Pico VSYS, opto LEDs, TDS, J12, D5
+                            └─ jumper ─ Schottky (R9's place) ─ J14-2 ─ display P1-1 VIN (~4.6 V)
+```
+
+- **History:** VP5 was originally set to 3.7 V (the MP1584 output), despite
+  its name. The Pico saw about 3.35 V on VSYS after D4, which is fine (VSYS
+  accepts 1.8-5.5 V). Since 2026-12-03 VBUS is 5.0 V (see the rework below).
+- At 3.7 V each opto LED got only about 0.7 mA, from
   (3.7 − ~1.2 V opto − ~1.8 V indicator LED) / 1k. That's enough to switch,
   but well below the ~1.8 mA it gets at 5 V.
 - The old PyPortal connector J14 carries GND (pin 1), GP0 = Pico UART TX
@@ -432,7 +462,7 @@ J13 (12 V in) ─ VP12 ─┬─ MP1584EN buck (U4) ─ VBUS ─ F1 PTC ─ VP5 
 
 ```
                  before                               after
-3V3 ─ R10 0Ω ─┬─ R9 (DNP) ─ J14-2       VP5 ─ jumper ─┬─ D (Schottky, in R9's place) ─ J14-2
+3V3 ─ R10 0Ω ─┬─ R9 (DNP) ─ J14-2      VBUS ─ jumper ─┬─ D (Schottky, in R9's place) ─ J14-2
               ├─ R7 4.7k ─ J14-4                      │  anode ◄ node    cathode ► J14-2
               └─ R6 4.7k ─ J14-3                      (R10, R6, R7 removed)
 ```
@@ -451,32 +481,44 @@ J13 (12 V in) ─ VP12 ─┬─ MP1584EN buck (U4) ─ VBUS ─ F1 PTC ─ VP5 
    - What the diode buys: like D4 does for the Pico, it stops the display's
      USB 5 V from back-feeding VP5 when the display is plugged into a
      computer for flashing.
-3. **Wire VP5 to the node.** R10's empty node-side pad is a convenient spot.
-   The other end goes to TP1 (VP5) or D4's anode.
+3. **Wire VBUS to the node** (changed 2026-12-03; it was first wired to VP5).
+   R10's empty node-side pad is a convenient spot. The other end goes to
+   VBUS, **ahead of F1**: F1 pin 1 or the MP1584's +Vout (U4 pins 5/6). See
+   step 7 for why not VP5.
 4. **Before powering:** with power off, measure VP5 to 3V3. It must **not**
    be continuous; expect a few hundred Ω to kΩ through the loads. Measure
-   VP5 to J14 pin 2: it should read as a diode, conducting from VP5 to J14 pin 2 only.
-5. **Set the MP1584 to about 5.4 V** (measure at TP1). Unplug the Pico, the
+   VBUS to J14 pin 2: it should read as a diode, conducting from VBUS to J14 pin 2 only.
+5. **Set the MP1584 to 5.0 V** (measure VBUS). Unplug the Pico, the
    display and any modules first; the trimpot is touchy, so turn it slowly.
-   The display's P1 then sees about 5.4 − ~0.4 (diode) ≈ 5.0 V, the same as
-   USB gives it.
-   - **5.2 V was tried first (2026-11-30) and the display reset-looped**
-     on board power alone: the screen flashed every 2-3 s. With USB plugged
-     in it booted, and it kept running after USB was removed; a power cycle
-     brought the loop back. Cause: start-up current sags the 5 V, and the
-     display's power-bank chip drops out (see "Display power path" below).
-   - Pico VSYS sees about 5.05 V after D4, within its 5.5 V limit.
-   - The opto LEDs get ~2 mA.
-6. **Check everything else on VP5 accepts 5.4 V:** the TDS modules (J10/J11)
+   With the display fed from VBUS, 5.0 V cold-starts it reliably (verified
+   2026-12-03). P1 sees about 5.0 − ~0.4 (diode) ≈ 4.6 V, enough for the
+   display's AMS1117s.
+   - **History.** With the display fed from VP5 (through F1), 5.2 V
+     (2026-11-30) reset-looped on board power alone: the screen flashed every
+     2-3 s. With USB plugged in it booted, and it kept running after USB was
+     removed; a power cycle brought the loop back. Raising to 5.4 V was
+     planned, but the real cause was F1 (step 7).
+   - Pico VSYS sees about 4.6 V after F1 and D4.
+   - The opto LEDs get ~1.7 mA.
+6. **Check everything else on VP5 accepts 5 V:** the TDS modules (J10/J11)
    and whatever is plugged into J12. Parts rated to 5.5 V are fine.
-7. **Check F1's hold current** (it's marked on the part). Peak load with the
-   display goes from about 0.3 A to roughly 1 A. If F1 holds less than about
-   1 A, swap it for a 1.1 A+ hold PTC. The MP1584 module is good for about
-   2 A continuous.
-8. Fit a **1000 µF (low-ESR, ≥10 V) capacitor directly across the display's
-   P1-1 (VIN) and P1-4 (GND)**. This rides through the start-up and WiFi
-   current bursts. A 470 µF was tried and didn't help much; 1000 µF is on
-   order (2026-12-01). Keep the 5 V and GND wires short and thick.
+7. **F1 can't carry the display (found 2026-12-03).** F1 is marked "1005",
+   which isn't a hold-current code, and its part number isn't on the
+   schematic. Measured: **0.5 V across F1** the moment the display started,
+   so it's roughly 1 Ω, a low-current PTC. That drop at start-up was the
+   cause of the reset loop. Shorting F1 cured it, and so did feeding the
+   display from VBUS ahead of F1 (the chosen fix, step 3).
+   - F1 now carries only the Pico and the VP5 loads (~0.1 A), which it can handle.
+   - The display branch has no fuse of its own; a short in the display cable is
+     limited only by the MP1584's internal current limit. For proper
+     protection, add a ≥1.1 A hold PTC (e.g. Bourns MF-MSMF110 / Littelfuse
+     1206L110) in series with the diode.
+   - If F1 is ever made to carry the display again, replace it with a ≥1.1 A
+     hold PTC first.
+8. *Optional:* a **1000 µF (low-ESR, ≥10 V) capacitor directly across the
+   display's P1-1 (VIN) and P1-4 (GND)** for extra margin on start-up and
+   WiFi current bursts. No longer needed for a cold start once F1 was out of
+   the path. Keep the 5 V and GND wires short and thick.
 9. After the change, rerun step 0 of `Phase2_BenchTest_Sequence.md` (the
    valve fail-safe). The opto drive current has changed.
 
@@ -489,7 +531,7 @@ wire, and it splits at the display end:
 | J14 pin | Signal (WQCS board) | Display pin | Display signal |
 |---|---|---|---|
 | 1 | GND | **P1-4** (and a second wire to **P3-4**, optional) | GND |
-| 2 | 5 V (VP5 through the Schottky in R9's place) | **P1-1** | VIN (5 V in) |
+| 2 | 5 V (VBUS through the Schottky in R9's place) | **P1-1** | VIN (5 V in) |
 | 3 | GP0 = **Pico UART0 TX** | **P3-3** | IO35 = **display RX** (`rx=35`, `pico_link.py`) |
 | 4 | GP1 = **Pico UART0 RX** | **P3-2** | IO22 = **display TX** (`tx=22`) |
 
@@ -516,11 +558,15 @@ wire, and it splits at the display end:
   sheet doesn't name the part) → two AMS1117-3.3 regulators (ESP32 and TFT).
 - With no battery fitted, U8 only passes VIN through. If VIN sags at
   start-up, it drops its output and the ESP32 resets. That's the reset loop
-  described in step 5.
+  described in step 5; the sag came from F1 (step 7).
+- **The battery connector (P5) is not an alternative feed** (tried
+  2026-12-02). P5 goes to U8's BAT pin. Fed there, U8 waits for a press of
+  the board's KEY button before starting its booster, so the display never
+  cold-starts by itself.
 - **Q1 does not block reverse current.** Once on, its channel conducts both
   ways (TI SLVAE57, *Basics of Ideal Diodes*). With the WQCS board
   unpowered and the display on USB, the path USB → D1 → Q1 → P1 VIN → J14-2
-  would try to power VP5, the Pico and the rest of the controller. The
+  would try to power VBUS, VP5, the Pico and the rest of the controller. The
   Schottky in R9's place is what blocks this, so **keep it**.
 
 **UART lines without R6/R7.** UART doesn't need pull-ups, since both TX pins
@@ -532,5 +578,5 @@ so at worst the display's link-error count goes up. If that's a nuisance,
 add a 4.7-10k pull-up from J14 pin 3 to 3V3. With R10 removed, that pull-up
 needs its own connection to 3V3, such as Pico pin 36.
 
-If anything on VP5 must stay at 3.7 V, use a second MP1584 module set to
-5 V, fed from VP12, just for the display.
+If anything on VP5 ever has to run at a lower voltage, use a second MP1584
+module set to 5 V, fed from VP12, just for the display.

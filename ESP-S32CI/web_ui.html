@@ -27,7 +27,6 @@ padding:env(safe-area-inset-top) 12px calc(16px + env(safe-area-inset-bottom));-
 .fill{height:100%;width:0;background:var(--water);transition:width .6s}
 .fill.over{background:var(--amber)}
 .mark{position:absolute;top:0;bottom:0;width:2px;background:var(--amber)}
-.mark.room{background:var(--teal)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .chip{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--line);color:var(--muted)}
 .chip.on{background:var(--blue);color:#fff}.chip.hot{background:var(--amber);color:#111}
@@ -80,9 +79,9 @@ const FAULTS = {tds1:"TDS-1", overflow:"BOILER OVFL", refill_timeout:"REFILL T/O
 const STATES = {RUN:["green","RUN - distilling"], IDLE:["blue","IDLE - filling boiler"],
   STANDBY:["amber","STANDBY - no room"], STOPPED:["grey","STOPPED"],
   EMPTY:["teal","EMPTY - drain mode"], FAULT:["red","FAULT"]};
-const CAPACITY = {boiler:3785, collector:7570, reservoir:34065}; // until the Pico's limits arrive
+const CAPACITY = {boiler:3785, collector:11356, reservoir:11356}; // until the Pico's limits arrive
 const MARKS = {boiler:["boiler_topoff","boiler_full"], collector:["collector_empty","collector_full"],
-  reservoir:["reservoir_full"]};
+  reservoir:["reservoir_low","reservoir_full"]};
 const $ = id => document.getElementById(id);
 let last = null, current = null, busy = false;
 
@@ -114,9 +113,7 @@ function vessel(name, g, limits){
   fill.className = "fill" + (limits && g >= full ? " over" : "");
   const bar = $(name+"-bar");
   bar.querySelectorAll(".mark").forEach(m => m.remove());
-  const marks = limits ? MARKS[name].filter(k => k in limits).map(k => [limits[k], ""]) : [];
-  if (name === "reservoir" && limits && last && last.status.collector_g != null)
-    marks.push([limits.reservoir_full - Math.max(0, last.status.collector_g), " room"]);
+  const marks = limits ? MARKS[name].filter(k => limits[k])   /* 0 = off (reservoir LOW) */.map(k => [limits[k], ""]) : [];
   for (const [mg, cls] of marks) {
     const p = Math.max(0, Math.min(100, 100*mg/full));
     if (p >= 100) continue;   // the FULL marker is the right edge of the bar

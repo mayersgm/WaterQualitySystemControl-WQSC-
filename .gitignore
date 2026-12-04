@@ -10,3 +10,4 @@ CAD/*.HEIC
 
 # Runtime / test logs
 *.log
+*.log.[0-9]

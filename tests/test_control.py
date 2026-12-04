@@ -1,6 +1,6 @@
 """Runs the Pico's real _control_step against scripted weights (bench limits:
-collector_full 500, collector_empty 100, reservoir_full 1000; overflow ceilings
-boiler 900 / collector 900 / reservoir 1200)."""
+collector_full 500, collector_empty 100, reservoir_full 1000; overflow ceilings from
+Pico/main.py's *_OVERFLOW_G bench constants)."""
 import os
 import tempfile
 import unittest
@@ -37,25 +37,35 @@ class ControlTest(unittest.TestCase):
     def faults(self):
         return {k for k, v in self.w.last_status["fault"].items() if v}
 
-    # -- the capacity rule, and the old overflow gap it closes --
-    def test_full_collector_that_does_not_fit_pauses_production(self):
-        # 520 + 600 = 1120 > reservoir_full 1000. The old logic (transfer only
-        # below reservoir_low, pause only when BOTH full) did neither here and
-        # kept distilling into a full collector.
-        self.set(collector=520, reservoir=600)
+    # -- transfer moves whatever fits (2026-12-02: equal 3 gal tanks) --
+    def test_full_collector_with_full_reservoir_pauses_production(self):
+        # no room for a batch (850 + 200 > 1000): STANDBY, nothing moves
+        self.set(collector=520, reservoir=850)
         s = self.step()
         self.assertEqual(s["state"], "STANDBY")
         self.assertEqual(s["heater"], 0)
         self.assertEqual(s["valves"]["main"], 0)
         self.assertEqual(s["valves"]["transfer"], 0)
 
-    def test_transfer_starts_once_the_whole_collector_fits(self):
+    def test_partial_transfer_when_whole_collector_does_not_fit(self):
+        # 520 + 600 = 1120 > 1000: the old rule waited here; now it moves
+        # what fits and stops at reservoir FULL with water left behind
         self.set(collector=520, reservoir=600)
-        self.step()
-        self.set(reservoir=450)                      # pump drew it down: 970 <= 1000
         s = self.step()
         self.assertEqual(s["valves"]["transfer"], 1)
         self.assertEqual(s["state"], "STANDBY")      # still paused: collector >= FULL
+        self.set(collector=240, reservoir=1000)
+        s = self.step()
+        self.assertEqual(s["valves"]["transfer"], 0)
+        self.assertEqual(self.faults(), set())       # stopping mid-batch isn't a fault
+
+    def test_next_batch_waits_for_room(self):
+        self.set(collector=520, reservoir=1000)      # reservoir FULL
+        self.assertEqual(self.step()["valves"]["transfer"], 0)
+        self.set(reservoir=900)                      # 900 + 200 > 1000: not yet
+        self.assertEqual(self.step()["valves"]["transfer"], 0)
+        self.set(reservoir=800)                      # room for a batch
+        self.assertEqual(self.step()["valves"]["transfer"], 1)
 
     def test_full_collector_pauses_even_when_it_fits(self):
         # user rule 2026-09-29: collector at/above FULL -> STANDBY whatever the
@@ -85,8 +95,8 @@ class ControlTest(unittest.TestCase):
 
     def test_nearly_overflowing_collector_always_fits_empty_reservoir(self):
         # bench case 2026-09-29: collector at 860 g never fit the old 800 g
-        # capacity even into an empty reservoir -> STANDBY forever. Validation
-        # now requires reservoir capacity >= the collector overflow ceiling.
+        # capacity even into an empty reservoir -> STANDBY forever. Partial
+        # transfers (2026-12-02) can't get stuck this way at all.
         self.set(collector=860, reservoir=20)
         self.assertEqual(self.step()["valves"]["transfer"], 1)
 
@@ -121,7 +131,7 @@ class ControlTest(unittest.TestCase):
 
     def test_stall_check_disarmed_while_valve_closed(self):
         clock = self.main.time
-        self.set(collector=300, reservoir=100)       # below FULL: no transfer
+        self.set(collector=300, reservoir=400)       # below FULL, reservoir above LOW: no transfer
         self.step()
         clock.now += self.main.TRANSFER_STALL_S * 1000 * 3
         self.step()
@@ -140,37 +150,37 @@ class ControlTest(unittest.TestCase):
 
     # -- overflow faults (valve stuck closed / open) --
     def test_collector_overflow_stops_distillation(self):
-        self.set(collector=950, reservoir=5000)      # can't fit, keeps filling
+        self.set(collector=self.main.COLLECTOR_OVERFLOW_G + 50, reservoir=1000)
         s = self.step()
         self.assertIn("collector_overflow", self.faults())
         self.assertEqual((s["heater"], s["valves"]["main"], s["state"]), (0, 0, "FAULT"))
 
     def test_reservoir_overflow_stops_distillation_and_blocks_transfer(self):
-        self.set(collector=520, reservoir=1250)
+        self.set(collector=520, reservoir=self.main.RESERVOIR_OVERFLOW_G + 50)
         s = self.step()
         self.assertIn("reservoir_overflow", self.faults())
         self.assertEqual((s["heater"], s["valves"]["transfer"]), (0, 0))
 
     # -- leak detection (no timing) --
     def test_closed_valve_leak_detected(self):
-        self.set(collector=450, reservoir=100)       # not full: valve stays closed
+        self.set(collector=450, reservoir=400)       # not full, reservoir above LOW: valve stays closed
         self.step()
-        self.set(collector=100, reservoir=440)       # water moved anyway
+        self.set(collector=100, reservoir=740)       # water moved anyway
         s = self.step()
         self.assertIn("transfer_leak", self.faults())
         self.assertEqual((s["heater"], s["valves"]["transfer"]), (0, 0))
 
     def test_lifting_collector_jar_is_not_a_leak(self):
-        self.set(collector=450, reservoir=100)
+        self.set(collector=450, reservoir=400)
         self.step()
         self.set(collector=0)                        # jar lifted, reservoir unchanged
         self.step()
         self.assertNotIn("transfer_leak", self.faults())
 
     def test_ack_rearms_leak_check_from_current_weights(self):
-        self.set(collector=450, reservoir=100)
+        self.set(collector=450, reservoir=400)
         self.step()
-        self.set(collector=100, reservoir=440)
+        self.set(collector=100, reservoir=740)
         self.step()
         self.w._handle_command("ACK")
         self.step()
@@ -183,6 +193,108 @@ class ControlTest(unittest.TestCase):
         s = self.step()
         self.assertIn("tds1", self.faults())
         self.assertEqual(s["valves"]["transfer"], 0)
+
+    # -- reservoir LOW: early transfer before the collector is FULL --
+    def test_reservoir_low_starts_transfer_before_collector_full(self):
+        self.set(collector=300, reservoir=100)       # 300 = EMPTY 100 + 200 batch
+        s = self.step()
+        self.assertEqual(s["valves"]["transfer"], 1)
+        self.assertNotEqual(s["state"], "STANDBY")   # production carries on
+        self.set(collector=100, reservoir=300)       # drained to EMPTY
+        s = self.step()
+        self.assertEqual(s["valves"]["transfer"], 0)
+
+    def test_reservoir_low_needs_a_useful_batch(self):
+        self.set(collector=290, reservoir=100)       # under EMPTY + 200
+        self.assertEqual(self.step()["valves"]["transfer"], 0)
+
+    def test_early_transfer_moves_what_fits(self):
+        self.w.limits.update({"reservoir_low": 800})
+        self.set(collector=450, reservoir=700)       # 1150 > 1000, but room for a batch
+        self.assertEqual(self.step()["valves"]["transfer"], 1)
+        self.set(collector=150, reservoir=1000)      # reservoir FULL ends it
+        self.assertEqual(self.step()["valves"]["transfer"], 0)
+
+    def test_reservoir_low_zero_is_off(self):
+        self.w.limits.update({"reservoir_low": 0})
+        self.set(collector=450, reservoir=0)
+        self.assertEqual(self.step()["valves"]["transfer"], 0)
+
+    def test_reservoir_low_blocked_by_tds1_fault(self):
+        self.set(collector=300, reservoir=100)
+        self.w.tds1.v = 999
+        self.assertEqual(self.step()["valves"]["transfer"], 0)
+
+    # -- refill timeout: operator-adjustable (2026-12-03) --
+    def start_stuck_refill(self):
+        """Boiler below topoff and never filling: refill opens and stays open."""
+        self.main.time.now = 0
+        self.set(boiler=250, collector=0, reservoir=1000)
+        s = self.tick(False, self.main.DEBOUNCE_CONFIRMS)   # flowing: switch healthy
+        self.assertEqual(s["valves"]["refill"], 1)
+
+    def test_refill_timeout_uses_the_operator_setting(self):
+        self.assertIsNone(self.w.limits.update({"refill_timeout_s": 20}))
+        self.start_stuck_refill()
+        self.tick(False, 19)
+        self.assertNotIn("refill_timeout", self.faults())
+        self.tick(False, 3)
+        self.assertIn("refill_timeout", self.faults())
+
+    def test_longer_refill_timeout_allows_a_slow_refill(self):
+        self.assertIsNone(self.w.limits.update({"refill_timeout_s": 600}))
+        self.start_stuck_refill()
+        self.tick(False, 400)
+        self.assertNotIn("refill_timeout", self.faults())
+
+    # -- stuck-solenoid check: settle window + debounce (2026-12-01 bench) --
+    def tick(self, pressure, n=1):
+        """n 1-second control passes with the pressure switch forced."""
+        m = self.main
+        for _ in range(n):
+            m.PRESSURE_SW.value(1 if pressure == m.PRESSURE_SW_ACTIVE_HIGH else 0)
+            self.w._control_step()
+            m.time.now += 1000
+        return self.w.last_status
+
+    def test_slow_pressure_build_after_start_is_not_stuck(self):
+        # boiler full: main opens, refill stays closed; pressure takes 2 s
+        self.main.time.now = 0
+        self.set(boiler=600, collector=0, reservoir=0)
+        self.tick(False, 2)
+        self.tick(True, 30)
+        self.assertNotIn("valve_stuck", self.faults())
+
+    def test_no_pressure_inside_settle_window_is_ignored(self):
+        self.main.time.now = 0
+        self.set(boiler=600, collector=0, reservoir=0)
+        self.tick(False, self.main.VALVE_SETTLE_S)
+        self.assertNotIn("valve_stuck", self.faults())
+
+    def test_brief_dropout_after_settle_is_not_stuck(self):
+        self.main.time.now = 0
+        self.set(boiler=600, collector=0, reservoir=0)
+        self.tick(True, self.main.VALVE_SETTLE_S + 2)
+        self.tick(False, self.main.STUCK_CONFIRMS - 1)
+        self.tick(True, 5)
+        self.assertNotIn("valve_stuck", self.faults())
+
+    def test_refill_stuck_open_latches_after_settle(self):
+        self.main.time.now = 0
+        self.set(boiler=600, collector=0, reservoir=0)
+        self.tick(False, self.main.VALVE_SETTLE_S + self.main.STUCK_CONFIRMS + 1)
+        self.assertIn("valve_stuck", self.faults())
+        self.assertEqual(self.outputs(), [0, 0, 0, 0])
+
+    def test_refill_stuck_closed_latches_after_settle(self):
+        # boiler below topoff: refill commanded open, but the line stays blocked
+        self.main.time.now = 0
+        self.set(boiler=250, collector=0, reservoir=0)
+        s = self.tick(True, self.main.DEBOUNCE_CONFIRMS)   # topoff debounce
+        self.assertEqual(s["valves"]["refill"], 1)
+        self.assertNotIn("valve_stuck", self.faults())
+        self.tick(True, self.main.VALVE_SETTLE_S + self.main.STUCK_CONFIRMS)
+        self.assertIn("valve_stuck", self.faults())
 
     # -- a dead or stuck control loop must fail safe (2026-10-01 incident) --
     def heat(self):
