@@ -22,7 +22,7 @@ import time
 import network
 from notify import AlertEdges, NtfyPusher, DEFAULT
 
-ALLOWED = ("START", "STOP", "STERILIZE", "EMPTY", "RESET", "ACK")
+ALLOWED = ("START", "STOP", "STERILIZE", "RESET", "ACK")   # CLEAN: touchscreen only
 PAGE = "web_ui.html"
 HOSTNAME = "wqcs"                 # http://wqcs.local/ via the built-in mDNS responder
 

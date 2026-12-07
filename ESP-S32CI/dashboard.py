@@ -14,7 +14,7 @@ FAULT_NAMES = {"tds1": "TDS-1", "overflow": "BOILER OVFL",
                "refill_timeout": "REFILL T/O", "valve_stuck": "VALVE STUCK",
                "collector_overflow": "COLL OVFL", "reservoir_overflow": "RES OVFL",
                "transfer_leak": "XFER LEAK", "transfer_stall": "XFER STALL",
-               "controller": "CTRL STALL",
+               "controller": "CTRL STALL", "clean_heat": "CLEAN HEAT",
                "sensor": "SENSOR"}
 
 STATE_STYLE = {
@@ -22,7 +22,7 @@ STATE_STYLE = {
     "IDLE": (w.BLUE, "IDLE - filling boiler"),
     "STANDBY": (w.AMBER, "STANDBY - no room"),
     "STOPPED": (w.GREY, "STOPPED"),
-    "EMPTY": (w.TEAL, "EMPTY - drain mode"),
+    "CLEAN": (w.TEAL, "CLEANING"),
     "FAULT": (w.RED, "FAULT"),
 }
 
@@ -131,7 +131,7 @@ def _tds_color(ppm, faulted):
 
 
 class Dashboard:
-    def __init__(self, on_command, on_cal, on_levels, on_ack):
+    def __init__(self, on_command, on_cal, on_levels, on_ack, on_clean):
         self.on_command = on_command
         self.scr = w.screen()
         self.cmd = None
@@ -172,8 +172,8 @@ class Dashboard:
                                   tone=cmd)
         self.btn_ster = w.button(self.scr, "STERILIZE", self._sterilize, 82, 201, 76, 37,
                                  w.PURPLE, w.FONT_S, tone=cmd)
-        self.btn_empty = w.button(self.scr, "EMPTY", self._empty, 162, 201, 76, 37, w.TEAL,
-                                  tone=cmd)
+        # opens the guided cleaning screen (the sequence itself runs on the Pico)
+        self.btn_clean = w.button(self.scr, "CLEAN", on_clean, 162, 201, 76, 37, w.TEAL)
         w.button(self.scr, "RESET", lambda: on_command("RESET"), 242, 201, 76, 37, w.GREY,
                  tone=cmd)
 
@@ -185,9 +185,6 @@ class Dashboard:
 
     def _sterilize(self):
         self.on_command("STOP" if self.cmd == "STERILIZE" else "STERILIZE")
-
-    def _empty(self):
-        self.on_command("STOP" if self.cmd == "EMPTY" else "EMPTY")
 
     def _animate(self, timer):
         self.frame += 1
@@ -201,6 +198,10 @@ class Dashboard:
         color, text = STATE_STYLE.get(state, (w.GREY, state))
         if state == "RUN" and self.cmd == "STERILIZE":
             text = "RUN - sterilizing"
+        elif state == "CLEAN":
+            c = s.get("clean") or {}
+            text = "CLEANING - step %s/8%s" % (
+                c.get("step", "?"), " - action needed" if c.get("wait") else "")
         elif state == "STANDBY":
             # collector FULL: draining into the reservoir, or waiting for room
             text = ("STANDBY - transferring" if s.get("valves", {}).get("transfer")
@@ -235,7 +236,6 @@ class Dashboard:
         w.set_button_text(self.btn_start, "STOP" if self.cmd == "START" else "START")
         w.set_bg(self.btn_start, w.RED if self.cmd == "START" else w.GREEN)
         w.set_button_text(self.btn_ster, "CANCEL" if self.cmd == "STERILIZE" else "STERILIZE")
-        w.set_button_text(self.btn_empty, "CANCEL" if self.cmd == "EMPTY" else "EMPTY")
 
     def _set_banner(self, color, text, small=False):
         w.set_bg(self.banner, color)

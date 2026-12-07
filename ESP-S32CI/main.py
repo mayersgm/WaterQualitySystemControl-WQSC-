@@ -13,6 +13,7 @@ from pico_link import PicoLink
 from dashboard import Dashboard
 from calibration import CalibrationScreen
 from settings import SettingsScreen
+from cleaning import CleaningScreen
 from alarm import Alarm
 import net
 
@@ -71,12 +72,14 @@ class App:
 
         self.alarm = Alarm()
         w.on_press = self.alarm.click        # called with the button's tone
-        self.dashboard = Dashboard(self.send, self.show_cal, self.show_levels, self.ack)
+        self.dashboard = Dashboard(self.send, self.show_cal, self.show_levels, self.ack,
+                                   self.show_clean)
         # Built on demand and deleted on return: LVGL allocates from the tight
         # MicroPython heap, and keeping all three screens alive left too little
         # headroom for rendering (MemoryError resets).
         self.cal = None
         self.levels = None
+        self.clean = None
         self._close_pending = False
         self.active = self.dashboard
         lv.screen_load(self.dashboard.scr)
@@ -122,7 +125,7 @@ class App:
 
     def _close_secondary_screens(self):
         self._close_pending = False
-        for attr in ("cal", "levels"):
+        for attr in ("cal", "levels", "clean"):
             screen = getattr(self, attr)
             if screen is not None and screen is not self.active:
                 screen.scr.delete()
@@ -147,6 +150,14 @@ class App:
         self._show(self.levels)
         self.send("GET:LIMITS")
 
+    def show_clean(self):
+        self._close_secondary_screens()
+        if self.clean is None:
+            self.clean = CleaningScreen(self.send, self.show_dashboard)
+        self.clean.load(self.limits)
+        self._show(self.clean)
+        self.send("GET:LIMITS")
+
     def step(self):
         if self._close_pending:
             self._close_secondary_screens()
@@ -162,6 +173,8 @@ class App:
             self.dashboard.update_limits(self.limits)
             if self.levels is not None and self.active is self.levels:
                 self.levels.on_reply(reply)
+            if self.clean is not None and self.active is self.clean:
+                self.clean.on_reply(reply)
 
         if status is not None:
             self.last_rx = now

@@ -6,6 +6,7 @@ from machine import Pin, UART
 from scale import Scale
 from sensors import Thermistor, TDSSensor
 from limits import Limits
+from clean import Cleaning
 
 # ---------------------------------------------------------------------------
 # Pin map — see Phase0_Design.md
@@ -124,6 +125,8 @@ DEFAULT_LIMITS = {
                                #   collector is FULL (0 = off)
     "refill_timeout_s": 90,    # prod: 300 -- seconds; operator-adjustable since 2026-12-03
                                #   because refill time depends on the supply pressure
+    "clean_level": 1900,       # CLEAN mode descaling level: about half of the 1 gal boiler,
+                               #   just above the scale line (set on the cleaning screen)
 }
 # Smallest batch worth running the booster pump for. A transfer only starts if
 # the reservoir has at least this much room below FULL, and an early (reservoir
@@ -134,6 +137,7 @@ TRANSFER_MIN_BATCH_G = 200
 FAULT_KEYS = ("tds1", "overflow", "refill_timeout", "valve_stuck",
               "collector_overflow", "reservoir_overflow", "transfer_leak",
               "transfer_stall",  # transfer open but the collector isn't dropping
+              "clean_heat",      # CLEAN: heater ran HEAT_TIMEOUT_S without reaching temp
               "controller",   # control loop raised or stalled (see loop_once/supervise)
               "sensor")       # SENSOR_FAIL_PASSES consecutive failed sensor reads
 
@@ -163,15 +167,17 @@ SENSOR_FAIL_PASSES = 5         # consecutive failed reads before the "sensor" fa
 # Operator commands. RUN/STANDBY are not commands -- they're reported below
 # as derived *state* (what the system is actually doing), since sending RUN
 # never did anything distinct in the old protocol (see Phase0_Design.md).
-CMD_START, CMD_STOP, CMD_STERILIZE, CMD_EMPTY, CMD_RESET = (
-    "START", "STOP", "STERILIZE", "EMPTY", "RESET"
-)
-KNOWN_CMDS = (CMD_START, CMD_STOP, CMD_STERILIZE, CMD_EMPTY, CMD_RESET)
+CMD_START, CMD_STOP, CMD_STERILIZE, CMD_RESET = "START", "STOP", "STERILIZE", "RESET"
+KNOWN_CMDS = (CMD_START, CMD_STOP, CMD_STERILIZE, CMD_RESET)
+# Guided cleaning (Pico/clean.py): CLEAN starts/resumes it, CLEAN:NEXT confirms
+# an operator step, CLEAN:CANCEL abandons it. Replaced EMPTY (2026-12-06),
+# which only parked everything once the boiler drain valve became manual.
+CMD_CLEAN = "CLEAN"
 
 # Reported state values (status "state" field, not operator-settable)
 STATE_FAULT = "FAULT"
 STATE_STOPPED = "STOPPED"
-STATE_EMPTY = "EMPTY"
+STATE_CLEAN = "CLEAN"
 STATE_STANDBY = "STANDBY"      # collector AND reservoir both full -- paused
 STATE_RUN = "RUN"              # actively distilling or sterilizing
 STATE_IDLE = "IDLE"            # commanded START but not yet heating (e.g. boiler still filling)
@@ -210,6 +216,12 @@ class Wqcs:
         )
 
         self.cmd = CMD_STOP     # safe default until the operator sends START
+        self.cleaning = Cleaning()
+        if self.cleaning.active:
+            # rebooted mid-clean: carry on (soak timers run on, anything that
+            # drives outputs waits for NEXT -- see clean.py)
+            self.cmd = CMD_CLEAN
+        self._last_pass_ms = None
         self._pending = []
         self._pending_lock = _thread.allocate_lock()
         # One-off reply lines (e.g. limits) queued by core 0 for core 1 to send
@@ -248,6 +260,7 @@ class Wqcs:
         self._db_tds2_alert = Debounce()
         self._db_valve_stuck_open = Debounce(STUCK_CONFIRMS)    # commanded closed, pressure still says flowing
         self._db_valve_stuck_closed = Debounce(STUCK_CONFIRMS)  # commanded open, pressure still says blocked
+        self._db_clean_fill_full = Debounce()     # CLEAN: boiler reached the fill target
         self._valve_state = None                  # (main_close, refill_open) last pass
         self._valves_changed_ms = time.ticks_ms() # when either last changed
 
@@ -275,9 +288,27 @@ class Wqcs:
         verb = parts[0]
 
         if verb in KNOWN_CMDS:
+            if self.cmd == CMD_CLEAN:
+                self.cleaning.leave()   # progress kept; CLEAN resumes it
             self.cmd = verb
             if verb == CMD_RESET:
                 self._clear_faults()
+
+        elif verb == CMD_CLEAN and len(parts) == 1:
+            self.cleaning.start()
+            self.cmd = CMD_CLEAN
+
+        elif verb == CMD_CLEAN and len(parts) == 2 and parts[1] == "NEXT":
+            if self.cmd == CMD_CLEAN and self.cleaning.next() == "done":
+                self.cmd = CMD_START    # cleaned and flushed: normal operation
+
+        elif verb == CMD_CLEAN and len(parts) == 2 and parts[1] == "SKIP":
+            self.cleaning.skip_timer()  # bench testing only; no button sends it
+
+        elif verb == CMD_CLEAN and len(parts) == 2 and parts[1] == "CANCEL":
+            self.cleaning.cancel()
+            if self.cmd == CMD_CLEAN:
+                self.cmd = CMD_STOP
 
         elif verb == "TARE" and len(parts) == 2:
             name = parts[1].lower()
@@ -434,6 +465,12 @@ class Wqcs:
         return False
 
     def _control_step(self):
+        now_ms = time.ticks_ms()
+        # seconds since the last pass, for the cleaning timers; capped so a
+        # stalled loop can't fast-forward a soak
+        dt_s = 0.0 if self._last_pass_ms is None else min(
+            10.0, time.ticks_diff(now_ms, self._last_pass_ms) / 1000)
+        self._last_pass_ms = now_ms
         try:
             boiler_g = self.scales["boiler"].read_grams()
             collector_g = self.scales["collector"].read_grams()
@@ -455,9 +492,10 @@ class Wqcs:
         self._sensor_fails = 0
 
         # Only START drives the fill/refill/transfer maintenance loop.
-        # STERILIZE uses whatever water is already in the boiler; STOP/EMPTY/
-        # RESET park everything.
+        # STERILIZE uses whatever water is already in the boiler; STOP/RESET
+        # park everything; CLEAN follows the cleaning plan (Pico/clean.py).
         active = self.cmd == CMD_START
+        cleaning = self.cmd == CMD_CLEAN
 
         # ---- debounced condition checks ------------------------------------
         boiler_overflow = self._db_boiler_overflow.check(boiler_g >= BOILER_OVERFLOW_G)
@@ -482,7 +520,8 @@ class Wqcs:
             self.faults["collector_overflow"] = True   # e.g. transfer stuck closed
         if self._db_reservoir_overflow.check(reservoir_g >= RESERVOIR_OVERFLOW_G):
             self.faults["reservoir_overflow"] = True   # e.g. transfer stuck open
-        if tds1_bad:
+        # CLEAN flush step: high TDS-1 is expected and the transfer is blocked
+        if tds1_bad and not (cleaning and self.cleaning.suppresses_tds1()):
             self.faults["tds1"] = True
         if self._check_transfer_leak(collector_g, reservoir_g):
             self.faults["transfer_leak"] = True
@@ -490,6 +529,12 @@ class Wqcs:
             self.faults["transfer_stall"] = True
         self.alert_tds2 = tds2_bad  # non-latching, informational only
         any_fault = any(self.faults.values())
+
+        if cleaning:
+            plan = self.cleaning.step(dt_s, boiler_g, temp_f, tds1_ppm, lim, any_fault)
+            if plan["fault"]:
+                self.faults[plan["fault"]] = True
+                any_fault = True
 
         # STANDBY: the collector is at/above FULL, whatever the reservoir holds
         # (little headroom above FULL, and a 3 gal transfer takes minutes).
@@ -499,17 +544,29 @@ class Wqcs:
         # down.
         downstream_full = collector_full
 
-        main_close = any_fault or downstream_full or not active
+        if cleaning:
+            main_close = (any_fault or not plan["main"]
+                          or (plan["pause_when_full"] and downstream_full))
+        else:
+            main_close = any_fault or downstream_full or not active
 
         # ---- boiler fill: main valve stays open through the whole sequence,
         # the refill solenoid does the actual metering -----------------------
         MAIN_VALVE.value(0 if main_close else 1)
 
-        want_refill = (not main_close) and (not boiler_full) and boiler_topoff
+        # CLEAN steps fill to a set weight; otherwise the normal topoff/full band
+        target = plan["refill_to"] if cleaning else None
+        if target is not None and target != "normal":
+            fill_full = self._db_clean_fill_full.check(boiler_g >= target)
+            fill_low = not fill_full
+        else:
+            self._db_clean_fill_full.check(False)
+            fill_full, fill_low = boiler_full, boiler_topoff
+        want_refill = (not main_close) and (not fill_full) and fill_low
         if want_refill and not self.refill_open:
             self.refill_open = True
             self.refill_started_at = time.ticks_ms()
-        if self.refill_open and (boiler_full or main_close):
+        if self.refill_open and (fill_full or main_close):
             self.refill_open = False
             self.refill_started_at = None
         if self.refill_open and self.refill_started_at is not None:
@@ -540,11 +597,12 @@ class Wqcs:
         # ---- heater, dry-tank protected (never heat below the empty floor) --
         # STANDBY (downstream full) only pauses production (START); it
         # doesn't apply to STERILIZE, which doesn't produce collectible output.
-        self.heater_on = (
-            ((self.cmd == CMD_START and not downstream_full) or self.cmd == CMD_STERILIZE)
-            and not any_fault
-            and boiler_g >= DRY_TANK_FLOOR_G
-        )
+        if cleaning:
+            want_heat = plan["heater"] and not (plan["pause_when_full"] and downstream_full)
+        else:
+            want_heat = ((self.cmd == CMD_START and not downstream_full)
+                         or self.cmd == CMD_STERILIZE)
+        self.heater_on = want_heat and not any_fault and boiler_g >= DRY_TANK_FLOOR_G
         BOILER_RELAY.value(1 if self.heater_on else 0)
 
         # ---- collector -> reservoir transfer, gated on system being active --
@@ -562,21 +620,25 @@ class Wqcs:
         # with equal 3 gal tanks meant waiting for a near-empty reservoir.)
         early = (reservoir_low
                  and collector_g >= lim["collector_empty"] + TRANSFER_MIN_BATCH_G)
-        if (not self.transfer_active and active and not blocked
+        # CLEAN: only step 1 (still normal water) may transfer
+        may_transfer = active or (cleaning and plan["transfer"])
+        if (not self.transfer_active and may_transfer and not blocked
                 and (collector_full or early) and transfer_room):
             self.transfer_active = True
             self._leak_ref_collector = self._leak_ref_reservoir = None
-        if self.transfer_active and (not active or blocked or collector_empty or reservoir_full):
+        if self.transfer_active and (not may_transfer or blocked or collector_empty
+                                     or reservoir_full):
             self.transfer_active = False
         TRANSFER_VALVE.value(1 if self.transfer_active else 0)
 
         # ---- derived state, reported for the HMI/monitor --------------------
         if any_fault:
             state = STATE_FAULT
-        elif self.cmd == CMD_STOP:
+        elif self.cmd in (CMD_STOP, CMD_RESET):
+            # RESET parks everything like STOP (it reported IDLE before 2026-12-06)
             state = STATE_STOPPED
-        elif self.cmd == CMD_EMPTY:
-            state = STATE_EMPTY
+        elif cleaning:
+            state = STATE_CLEAN
         elif self.cmd == CMD_START and downstream_full:
             state = STATE_STANDBY
         elif self.heater_on:
@@ -603,6 +665,8 @@ class Wqcs:
             "fault": dict(self.faults),
             "alert": {"tds2": self.alert_tds2},
         }
+        if cleaning:
+            self.last_status["clean"] = self.cleaning.status()
         # Local print on the Pico's own USB console -- independent of the
         # ESP32 UART link, so bench verification works even while that
         # link's telemetry direction is unreliable (see Phase0_Design.md).

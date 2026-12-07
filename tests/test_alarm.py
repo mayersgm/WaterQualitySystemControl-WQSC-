@@ -106,6 +106,19 @@ class AlarmTest(unittest.TestCase):
         self.assertEqual(self.a._pwm.duty, 0)
 
 
+class CleanChimeTest(unittest.TestCase):
+    def setUp(self):
+        FakeTime.now = 0
+        self.a = alarm.Alarm()
+
+    def test_chime_when_a_cleaning_step_needs_the_operator(self):
+        s = dict(status(state="CLEAN"), clean={"wait": False})
+        self.a.update(s, True)
+        self.assertIsNone(self.a._pattern)
+        self.a.update(dict(s, clean={"wait": True}), True)
+        self.assertIs(self.a._pattern, alarm.CHIME)
+
+
 class ClickTest(unittest.TestCase):
     def setUp(self):
         FakeTime.now = 0

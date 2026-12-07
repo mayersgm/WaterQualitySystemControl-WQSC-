@@ -106,7 +106,9 @@ commands — in the old protocol RUN was just the PyPortal's idle heartbeat and
 never triggered anything distinct on its own, so it's dropped. Both are now
 reported back as *derived state* instead (see below):
 ```
-START | STOP | STERILIZE | EMPTY | RESET
+START | STOP | STERILIZE | RESET
+CLEAN | CLEAN:NEXT | CLEAN:CANCEL  # guided cleaning, see section 10 (CLEAN replaced EMPTY)
+CLEAN:SKIP                         # bench testing only: end the current cleaning countdown
 TARE:BOILER | TARE:COLLECTOR | TARE:RESERVOIR
 CAL:BOILER:<grams> | CAL:COLLECTOR:<grams> | CAL:RESERVOIR:<grams>
 ACK        # clears recoverable faults (see fault list below)
@@ -163,8 +165,10 @@ the FIFO).
 doing right now, one of:
 - `RUN` — actively distilling (`START`, downstream not full) or sterilizing (`STERILIZE`)
 - `STANDBY` — commanded `START` but paused because the collector is at/above FULL, whatever the reservoir holds. If the reservoir has room the transfer drains the collector meanwhile (HMI: "STANDBY - transferring"), otherwise it waits for the reservoir to be drawn down ("STANDBY - no room"). Production resumes once the collector drops below FULL.
-- `STOPPED` — `STOP`
-- `EMPTY` — `EMPTY` (parked for manual draining)
+- `STOPPED` — `STOP` or `RESET` (RESET reported `IDLE` before 2026-12-06)
+- `CLEAN` — the guided cleaning sequence is running (section 10); the status
+  line then carries `"clean": {"step", "phase", "left_s", "wait", "ready",
+  "paused", "err"}`
 - `FAULT` — any of the four recoverable faults below is latched
 - `IDLE` — commanded `START` but not yet heating (e.g. boiler still filling)
 
@@ -580,3 +584,41 @@ needs its own connection to 3V3, such as Pico pin 36.
 
 If anything on VP5 ever has to run at a lower voltage, use a second MP1584
 module set to 5 V, fed from VP12, just for the display.
+
+## 10. Guided cleaning (CLEAN mode, added 2026-12-06)
+
+The touchscreen's **CLEAN** button (it replaced **EMPTY**, which only parked
+everything once the boiler drain valve became manual) opens the cleaning
+screen. The sequence runs on the Pico (`Pico/clean.py`). Steps that need the
+operator wait for **NEXT**; timed steps advance by themselves. Each time a step
+needs someone, the touchscreen chimes and the phone gets an alert.
+
+| Step | Pico | Advances when |
+|---|---|---|
+| 1 Lower | Distills normally with **no refill**, so the boiler boils down to the **cleaning level** (set on the cleaning screen, default 1900 g, about half the 1 gal boiler, just above the scale line). Fills up to it if it starts lower. Normal transfers continue (still good water). Start it at least 24 h before descaling. | Boiler at the cleaning level; then waits: *remove charcoal filter, NEXT*. |
+| 2 Heat | Heater on until the thermistor reads **120 F**, then off. | 120 F; then waits: *add descaler, replace cover, NEXT*. |
+| 3 Descale soak | Everything off, **24 h**. | Timer. |
+| 4 Drain | Everything off. Drain and vacuum by hand. | NEXT, accepted only once the boiler reads empty (≤ 200 g). |
+| 5 Vinegar | Operator fills 50:50 water/vinegar **by hand** to the cleaning level, NEXT, then **12 h** soak. | Timer. |
+| 6 Drain | As step 4. | NEXT once empty. |
+| 7 Sanitize | Refills to boiler FULL, heater on; the **30 min** timer starts once the thermistor reads **≥ 205 F**. Charcoal filter still out. | Timer; then waits: *replace charcoal filter, open relief valve, NEXT*. |
+| 8 Flush | Normal distilling with refill. The relief valve drains the flush water; the **transfer is blocked** and the TDS-1 fault is suspended. | TDS-1 **< 30 ppm for 60 s**; then waits: *close relief valve, NEXT*, which switches to normal `START`. |
+
+- **Transfers are blocked from step 2 on**, so descaler, vinegar, sanitize
+  and flush water can't reach the reservoir.
+- All normal protection stays active (overflow ceilings, leak, sensor,
+  dry-tank floor). A fault holds the cleaning step; heating time spent faulted
+  doesn't count toward the heat timeout.
+- **No boiler temperature** in steps 2 and 7 (before steaming): the heater
+  stays off and the screen and phone say so; it carries on once the thermistor
+  reads. Heater on for **60 min** without reaching the target latches the
+  `clean_heat` fault.
+- **Progress survives restarts** (`clean.json` on the Pico): soak timers carry
+  on; steps that drive outputs come back **paused** until NEXT. The Pico has no
+  clock, so time switched off isn't counted (a soak only gets longer). STOP,
+  START, STERILIZE or RESET leave CLEAN mode but keep the progress; CLEAN
+  resumes it, paused. CANCEL (pressed twice) discards it.
+- Calibration (TARE/CAL) is disabled while cleaning. The phone shows the step
+  and time left but can't send CLEAN commands.
+- The temperatures, times and the 30 ppm target are constants in
+  `Pico/clean.py` (mirrored in `ESP-S32CI/cleaning.py` for the screen text).

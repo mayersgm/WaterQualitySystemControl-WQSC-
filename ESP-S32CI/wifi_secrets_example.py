@@ -7,7 +7,7 @@
 WIFI_SSID = "your-network"
 WIFI_PASSWORD = "your-password"   # 2.4 GHz network: the ESP32 has no 5 GHz radio
 
-# Required for every phone command (START/STOP/STERILIZE/EMPTY/RESET/ACK).
+# Required for every phone command (START/STOP/STERILIZE/RESET/ACK).
 # 5 wrong tries lock commands out for a minute.
 CMD_PIN = "0000"
 

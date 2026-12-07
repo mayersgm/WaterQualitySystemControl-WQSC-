@@ -32,7 +32,33 @@ FAULT_NAMES = {"tds1": "TDS-1 distillate", "overflow": "Boiler overflow",
                "collector_overflow": "Collector overflow",
                "reservoir_overflow": "Reservoir overflow", "transfer_leak": "Transfer leak",
                "transfer_stall": "Transfer not flowing (pump/valve)",
-               "controller": "Pico control loop failed", "sensor": "Sensor read failing"}
+               "controller": "Pico control loop failed", "sensor": "Sensor read failing",
+               "clean_heat": "Cleaning: heater never reached temperature"}
+
+# CLEAN mode: steps that need someone at the distiller (key = Pico clean phase)
+CLEAN_ALERTS = {
+    "filter_out": ("WQCS cleaning: boiler ready",
+                   "The boiler is at the cleaning level. Remove the charcoal filter "
+                   "and press NEXT on the touchscreen."),
+    "descaler": ("WQCS cleaning: add descaler",
+                 "The water is at 120 F. Add the descaler, replace the cover and "
+                 "press NEXT to start the 24 h soak."),
+    "drain": ("WQCS cleaning: descaler soak done",
+              "Drain the boiler, vacuum out the residue, then press NEXT."),
+    "drain2": ("WQCS cleaning: vinegar soak done",
+               "Drain the boiler, vacuum as needed, then press NEXT."),
+    "filter_in": ("WQCS cleaning: sanitizing done",
+                  "Replace the charcoal filter, open the relief valve, then press NEXT."),
+    "done": ("WQCS cleaning: flush complete",
+             "TDS-1 is under 30 ppm. Close the relief valve and press NEXT to "
+             "resume distilling."),
+    "paused": ("WQCS cleaning paused",
+               "Cleaning was interrupted (restart?). Press NEXT on the touchscreen "
+               "to continue."),
+    "no_temp": ("WQCS cleaning: no boiler temperature",
+                "The heater is off because the thermistor isn't reading. "
+                "Check it, cleaning continues once it reads."),
+}
 
 # ntfy priorities: 5 = urgent (breaks through Focus on iOS), 3 = default
 URGENT, HIGH, DEFAULT, LOW = 5, 4, 3, 2
@@ -48,6 +74,7 @@ class AlertEdges:
         self._tds2 = False
         self._no_room_count = 0
         self._no_room = False
+        self._clean_key = None
         self._link = None          # unknown until the first status arrives
         self._last_sent = {}
 
@@ -99,6 +126,21 @@ class AlertEdges:
                        "Distilling paused (STANDBY): the collector is full and the "
                        "reservoir has no room. Draw some water.", DEFAULT, "pause_button")
         self._no_room = no_room
+
+        # CLEAN: one alert each time the sequence starts waiting for someone
+        c = status.get("clean") if status.get("cmd") == "CLEAN" else None
+        key = None
+        if c and c.get("paused"):
+            key = "paused"
+        elif c and c.get("err") == "no_temp":
+            key = "no_temp"
+        elif c and c.get("wait"):
+            key = c.get("phase")
+        if key in CLEAN_ALERTS and key != self._clean_key:
+            title, msg = CLEAN_ALERTS[key]
+            prio = HIGH if key == "no_temp" else DEFAULT
+            self._fire(out, "clean:" + key, now, title, msg, prio, "broom")
+        self._clean_key = key
         return out
 
 

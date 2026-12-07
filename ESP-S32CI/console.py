@@ -14,7 +14,7 @@ poll = select.poll()
 poll.register(sys.stdin, select.POLLIN)
 
 print("WQCS bench console ready. Type a command and press Enter:")
-print("  START | STOP | STERILIZE | EMPTY | RESET | ACK")
+print("  START | STOP | STERILIZE | RESET | ACK | CLEAN | CLEAN:NEXT | CLEAN:CANCEL | CLEAN:SKIP (bench: end countdown)")
 print("  TARE:BOILER | CAL:BOILER:<grams>  (also COLLECTOR / RESERVOIR)")
 print("  GET:LIMITS | RESET_LIMITS | SET:BOILER_FULL:<g> | SET:BOILER_TOPOFF=<g>,BOILER_FULL=<g>")
 

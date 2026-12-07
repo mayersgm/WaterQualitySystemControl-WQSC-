@@ -57,7 +57,7 @@ def label(parent, text, font=FONT_S, color=TEXT):
 # it to the speaker's click). Tones are (freq_hz, ms), by what the button does.
 TONE_NAV = (2600, 18)   # screen changes, selectors, Back, Cancel
 TONE_ADJ = (3400, 10)   # +/- steppers (they auto-repeat, so short and light)
-TONE_CMD = (1500, 35)   # sends a command: START/STOP, STERILIZE, EMPTY, RESET, Save, TARE, CAL
+TONE_CMD = (1500, 35)   # sends a command: START/STOP, STERILIZE, RESET, NEXT, Save, TARE, CAL
 TONE_ACK = (900, 60)    # acknowledging a fault
 on_press = None
 

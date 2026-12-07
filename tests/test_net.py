@@ -246,6 +246,28 @@ class AlertEdgesTest(unittest.TestCase):
         self.assertEqual(self.feed(st("STANDBY", transfer=1)), [])
         self.assertEqual(self.feed(st("STANDBY", transfer=0)), [])
 
+    # -- CLEAN mode: one alert each time a step needs someone --
+    def clean(self, phase, wait=True, paused=False, err=None):
+        return dict(st("CLEAN"), cmd="CLEAN",
+                    clean={"phase": phase, "wait": wait, "paused": paused, "err": err})
+
+    def test_cleaning_step_needing_operator_alerts_once(self):
+        self.assertEqual(self.feed(self.clean("soak", wait=False)), [])
+        out = self.feed(self.clean("drain"))
+        self.assertEqual(self.titles(out), ["WQCS cleaning: descaler soak done"])
+        self.assertEqual(self.feed(self.clean("drain")), [])
+
+    def test_cleaning_paused_and_no_temp_alerts(self):
+        self.assertEqual(self.titles(self.feed(self.clean("heat", paused=True))),
+                         ["WQCS cleaning paused"])
+        out = self.feed(self.clean("heat", wait=False, err="no_temp"))
+        self.assertEqual(self.titles(out), ["WQCS cleaning: no boiler temperature"])
+        self.assertEqual(out[0][2], notify.HIGH)
+
+    def test_hand_fill_step_does_not_alert(self):
+        # follows straight on from NEXT at the drain step: someone is there
+        self.assertEqual(self.feed(self.clean("fill")), [])
+
     def test_link_loss_and_restore(self):
         self.assertEqual(self.feed(None, link=False), [])     # booting: never had a link
         self.feed(st())

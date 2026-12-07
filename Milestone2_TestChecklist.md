@@ -36,8 +36,8 @@ Useful while testing:
 - [ ] **STERILIZE**: confirm prompt, then the touchscreen shows
   "RUN - sterilizing". Tap **CANCEL** on the phone and it goes back to
   STOPPED.
-- [ ] **EMPTY**: no prompt. The touchscreen shows "EMPTY - drain mode". Tap
-  **CANCEL**.
+- [ ] There is no EMPTY or CLEAN button on the phone: cleaning is run from
+  the touchscreen. While cleaning, the phone banner shows the step and time left.
 - [ ] **RESET**: accepted (a "RESET sent" message appears). Heater and valves
   stay off.
 - [ ] ACK is covered in test 2.

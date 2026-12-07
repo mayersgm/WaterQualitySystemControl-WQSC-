@@ -62,7 +62,6 @@ background:#263445;font-size:15px;opacity:0;transition:opacity .3s;pointer-event
   <button id="ack" onclick="cmd('ACK')">ACK fault</button>
   <button id="b-start" onclick="startStop()">START</button>
   <button id="b-ster" onclick="toggle('STERILIZE')" style="background:var(--purple)">STERILIZE</button>
-  <button id="b-empty" onclick="toggle('EMPTY')" style="background:var(--teal)">EMPTY</button>
   <button onclick="cmd('RESET')">RESET</button>
 </div>
 <div id="pinlink"><a href="#" onclick="cmd('TEST_PUSH');return false" style="color:inherit">Send test alert</a>
@@ -75,10 +74,10 @@ background:#263445;font-size:15px;opacity:0;transition:opacity .3s;pointer-event
 const TDS_FAULT = 50, TDS_WARN = 40;
 const FAULTS = {tds1:"TDS-1", overflow:"BOILER OVFL", refill_timeout:"REFILL T/O",
   valve_stuck:"VALVE STUCK", collector_overflow:"COLL OVFL", reservoir_overflow:"RES OVFL",
-  transfer_leak:"XFER LEAK", transfer_stall:"XFER STALL", controller:"CTRL STALL", sensor:"SENSOR"};
+  transfer_leak:"XFER LEAK", transfer_stall:"XFER STALL", controller:"CTRL STALL", sensor:"SENSOR", clean_heat:"CLEAN HEAT"};
 const STATES = {RUN:["green","RUN - distilling"], IDLE:["blue","IDLE - filling boiler"],
   STANDBY:["amber","STANDBY - no room"], STOPPED:["grey","STOPPED"],
-  EMPTY:["teal","EMPTY - drain mode"], FAULT:["red","FAULT"]};
+  CLEAN:["teal","CLEANING"], FAULT:["red","FAULT"]};
 const CAPACITY = {boiler:3785, collector:11356, reservoir:11356}; // until the Pico's limits arrive
 const MARKS = {boiler:["boiler_topoff","boiler_full"], collector:["collector_empty","collector_full"],
   reservoir:["reservoir_low","reservoir_full"]};
@@ -142,6 +141,13 @@ function render(d){
     let [c, t] = STATES[s.state] || ["grey", s.state || "WAITING FOR PICO..."];
     if (s.state === "RUN" && s.cmd === "STERILIZE") t = "RUN - sterilizing";
     if (s.state === "STANDBY") t = valves.transfer ? "STANDBY - transferring" : "STANDBY - no room";
+    if (s.state === "CLEAN" && s.clean) {   // run from the touchscreen; shown here only
+      const c = s.clean, l = c.left_s;
+      t = `CLEANING - step ${c.step}/8`
+        + (c.wait ? " - action needed at the touchscreen"
+           : l != null && !(c.phase === "steam" && l >= 1800)
+             ? ` - ${Math.floor(l/3600)} h ${Math.floor(l/60)%60} min left` : "");
+    }
     setBanner(c, t);
   }
   $("ack").style.display = faults.length ? "block" : "none";
@@ -168,7 +174,6 @@ function render(d){
   st.textContent = s.cmd === "START" ? "STOP" : "START";
   st.style.background = color(s.cmd === "START" ? "red" : "green");
   $("b-ster").textContent = s.cmd === "STERILIZE" ? "CANCEL" : "STERILIZE";
-  $("b-empty").textContent = s.cmd === "EMPTY" ? "CANCEL" : "EMPTY";
   document.querySelectorAll(".btns button").forEach(b => b.disabled = busy || !d.link);
 }
 

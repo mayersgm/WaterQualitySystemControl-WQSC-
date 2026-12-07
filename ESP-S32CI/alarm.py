@@ -4,7 +4,8 @@ Needs a small 8 ohm speaker on the SPEAK connector. Non-blocking: call
 update() every main-loop pass; patterns are sequenced from ticks_ms.
 
   - new fault latched     -> urgent repeating beep until ACK (silence())
-  - TDS-2 alert / STANDBY -> one short chime when it starts
+  - TDS-2 alert / STANDBY / a cleaning step needing the operator
+                          -> one short chime when it starts
   - link to Pico lost     -> double beep, twice
   - touchscreen button    -> short quiet click (click()), never over an alarm
 
@@ -40,6 +41,7 @@ class Alarm:
         self._grace_end = 0
         self._prev_alert = False
         self._prev_state = None
+        self._prev_clean_wait = False
         self._prev_link = True
 
     # -- pattern player --
@@ -107,10 +109,13 @@ class Alarm:
 
             alert = bool(status.get("alert", {}).get("tds2"))
             state = status.get("state")
+            clean_wait = bool((status.get("clean") or {}).get("wait"))
             if not faults and self._pattern is None and (
                     (alert and not self._prev_alert) or
-                    (state == "STANDBY" and self._prev_state != "STANDBY")):
+                    (state == "STANDBY" and self._prev_state != "STANDBY") or
+                    (clean_wait and not self._prev_clean_wait)):
                 self._play(CHIME)
             self._prev_alert, self._prev_state = alert, state
+            self._prev_clean_wait = clean_wait
 
         self._tick()

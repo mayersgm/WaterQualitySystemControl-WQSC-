@@ -26,6 +26,7 @@ KEYS = (
     "reservoir_full",   # usable reservoir capacity; transfer stops at/above this
     "reservoir_low",    # transfer may start early below this (0 = off)
     "refill_timeout_s",  # seconds; a refill still running after this faults
+    "clean_level",      # CLEAN mode: boiler level for descaling (just above the scale line)
 )
 
 MIN_GAP_G = 200         # minimum hysteresis between paired on/off setpoints
@@ -67,6 +68,9 @@ class Limits:
                 return k + " must be a non-negative number"
         if not REFILL_TIMEOUT_MIN_S <= v["refill_timeout_s"] <= REFILL_TIMEOUT_MAX_S:
             return "Refill timeout must be %d-%d s" % (REFILL_TIMEOUT_MIN_S, REFILL_TIMEOUT_MAX_S)
+        lo, hi = self.dry_floor_g + MIN_GAP_G, self.overflow["boiler"] - OVERFLOW_MARGIN_G
+        if not lo <= v["clean_level"] <= hi:
+            return "Cleaning level must be %d-%d g" % (lo, hi)
         if v["boiler_topoff"] < self.dry_floor_g:
             return "Boiler refill level min %d g (dry-tank floor)" % self.dry_floor_g
         if v["boiler_topoff"] + MIN_GAP_G > v["boiler_full"]:

@@ -4,7 +4,7 @@ Scales: TARE (empty platform) then CAL with a reference weight.
 TDS probes: ZERO with the probe in clean (distilled) water; the Pico refuses
 an offset too large to be clean water.
 
-Commands are only enabled while the system is parked (STOPPED / EMPTY / FAULT)
+Commands are only enabled while the system is parked (STOPPED / FAULT)
 so nobody calibrates while valves may be open and water moving.
 """
 import lvgl as lv
@@ -14,7 +14,7 @@ import widgets as w
 ITEMS = (("boiler", "BOILER"), ("collector", "COLLECT"), ("reservoir", "RESERV"),
          ("tds1", "TDS-1"), ("tds2", "TDS-2"))
 PROBES = ("tds1", "tds2")
-SAFE_STATES = ("STOPPED", "EMPTY", "FAULT")
+SAFE_STATES = ("STOPPED", "FAULT")   # not CLEAN: weights are mid-procedure
 
 
 class Confirm:

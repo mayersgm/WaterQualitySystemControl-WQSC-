@@ -125,14 +125,36 @@ Also rerun after any change to the VP5 voltage (§9). See `Phase0_Design.md` §8
 - **Expect**: B turns off (reservoir full) even though collector is still
   full.
 
-## 10. STOP / EMPTY / RESET
+## 10. STOP / RESET
 - Mid-fill (RLY or B on), send `STOP`.
 - **Expect**: everything (G/R/B/RLY) off immediately, `state: STOPPED`.
-- Send `START` again, then `EMPTY`.
-- **Expect**: everything off, `state: EMPTY`.
-- Send `RESET`.
+- Send `START` again, then `RESET`.
 - **Expect**: `cmd` back to a clean state, any latched faults cleared,
   `state: STOPPED`.
+
+## 11. CLEAN mode (guided cleaning, `Phase0_Design.md` §10)
+Needs a working thermistor (`temp_f` not `None`). Use `CLEAN:SKIP` from the
+console to end each soak instead of waiting 24 h / 12 h.
+- Boiler ~2.5 kg, tap **CLEAN** then **START CLEAN**.
+  **Expect**: banner "CLEANING - step 1/8", R on, RLY/G off. Lower the boiler
+  weight to the cleaning level (1.9 kg): R off, chime, phone alert, NEXT
+  enabled ("remove the charcoal filter").
+- Repeat from a boiler below the level (~1 kg): **Expect** G+RLY fill to the
+  level, then the same prompt.
+- NEXT: **Expect** R on until the thermistor reads 120 F (warm it by hand or
+  with a heat gun), then R off and the "add descaler" prompt. Unplug the
+  thermistor during heating: R off, "No boiler temperature" on screen + phone.
+- NEXT, then `CLEAN:SKIP`: soak ends, "drain" step. NEXT stays disabled until
+  the boiler scale reads ≤ 200 g.
+- Through steps 5-6 the same way. Step 7: G+RLY fill to boiler FULL, R on; the
+  30 min count starts only once the thermistor reads ≥ 205 F.
+- Step 8: with TDS-1 high and the collector over FULL, B stays off and no TDS-1
+  fault latches. Bring TDS-1 under 30 ppm for 60 s: "flush complete" prompt;
+  NEXT returns to `START`.
+- Power-cycle the Pico mid-soak: the soak continues. Power-cycle during step 2:
+  comes back "Paused", everything off until NEXT.
+- CANCEL needs two taps; afterwards `state: STOPPED` and CLEAN starts again
+  at step 1.
 
 ## Notes while running
 - Every fault/state transition should take ~3 debounce passes (~3s at

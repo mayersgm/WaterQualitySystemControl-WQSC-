@@ -11,7 +11,7 @@ PROD = {
     "boiler_topoff": 3200, "boiler_full": 3600,
     "collector_empty": 300, "collector_full": 10500,
     "reservoir_full": 10800, "reservoir_low": 3000,
-    "refill_timeout_s": 300,
+    "refill_timeout_s": 300, "clean_level": 1900,
 }
 OVERFLOW = {"boiler": 3700, "collector": 10800, "reservoir": 11000}
 
@@ -78,6 +78,8 @@ class LimitsTest(unittest.TestCase):
             {"reservoir_low": -1},          # negative
             {"refill_timeout_s": 5},        # below the 10 s minimum
             {"refill_timeout_s": 2000},     # above the 1800 s maximum
+            {"clean_level": 300},           # below dry-tank floor + 200
+            {"clean_level": 3650},          # within 100g of boiler overflow
             {"reservoir_min": 1000},        # unknown key
             {"boiler_full": -5},            # negative
         ]
@@ -93,7 +95,7 @@ class LimitsTest(unittest.TestCase):
 
     def test_stored_values_invalid_for_new_constants_fall_back(self):
         self.make().update({"boiler_full": 3500})
-        bench = dict(PROD, boiler_topoff=300, boiler_full=600)
+        bench = dict(PROD, boiler_topoff=300, boiler_full=600, clean_level=600)
         lim = self.make(defaults=bench, overflow=dict(OVERFLOW, boiler=900))
         self.assertEqual(lim["boiler_full"], 600)
 
