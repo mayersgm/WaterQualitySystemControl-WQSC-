@@ -1,6 +1,7 @@
 """
 Parametric screw lid for a 2-3 gallon glass jar (142 mm lid, single continuous thread).
-Outputs: STEP (opens in Fusion 360) + STL for the lid, a quick-fit test ring, and a TPU gasket.
+Outputs: STEP (opens in Fusion 360) + STL for the lid, a quick-fit test ring, a TPU gasket,
+and a 1:1 PDF/SVG cutting template for a silicone-sheet gasket.
 The lid top carries a 1/4" push-fit bulkhead union (refill inlet, same John Guest-style
 bulkhead as the enclosures: dia-16 hole, dia-24 nuts) on a thickened pad, and a 1 mm
 pin hole on the opposite side so air escapes while the jar refills.
@@ -114,6 +115,48 @@ def add_inlet_and_vent(body, depth):
     return body.cut(inlet).cut(vent)
 
 
+def gasket_template(path_base):
+    """1:1 printable cutting template for a silicone-sheet gasket (US Letter, fits A4 too)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    W, H = 215.9, 279.4                       # US Letter, mm
+    r_out, r_in = R_ROOT - 0.4, GASKET_ID / 2
+    cx, cy = W / 2, 150.0
+    fig = plt.figure(figsize=(W / 25.4, H / 25.4))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, W)
+    ax.set_ylim(0, H)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    lw = 0.4
+    ax.add_patch(Circle((cx, cy), r_out, fill=False, lw=lw, color="k"))
+    ax.add_patch(Circle((cx, cy), r_in, fill=False, lw=lw, color="k", ls=(0, (6, 3))))
+    ax.plot([cx - 6, cx + 6], [cy, cy], "k", lw=0.3)            # centre mark
+    ax.plot([cx, cx], [cy - 6, cy + 6], "k", lw=0.3)
+    ax.text(cx, cy + 25, "OUTER cut  dia %.1f mm (solid)" % (2 * r_out), ha="center", fontsize=9)
+    ax.text(cx, cy + 18, "INNER cut  dia %.1f mm (dashed)" % (2 * r_in), ha="center", fontsize=9)
+    ax.text(cx, cy - 20, "ring width %.1f mm" % (r_out - r_in), ha="center", fontsize=8)
+    ax.text(W / 2, H - 15, "142 mm jar lid - silicone gasket cutting template (1:1)",
+            ha="center", fontsize=11, weight="bold")
+    ax.text(W / 2, H - 22, "Print at 100% / Actual size (no 'fit to page'). Check the scale bars before cutting.",
+            ha="center", fontsize=8)
+    ax.text(W / 2, H - 27.5, "Sheet: food-grade silicone, 1/16\" (1.6 mm) or 2 mm, 40-60A. Cut the inner circle first.",
+            ha="center", fontsize=8)
+    # scale bars: 100 mm and 3 in
+    x0, y0 = 20.0, 40.0
+    for length, label, y in ((100.0, "100 mm", y0), (76.2, "3 in", y0 - 14)):
+        ax.plot([x0, x0 + length], [y, y], "k", lw=0.6)
+        for x in (x0, x0 + length):
+            ax.plot([x, x], [y - 2, y + 2], "k", lw=0.6)
+        ax.text(x0 + length + 4, y - 1.2, label, fontsize=8)
+    fig.savefig(path_base + ".pdf")
+    fig.savefig(path_base + ".svg")
+    plt.close(fig)
+
+
 def flip_for_print(wp, depth):
     """Put the flat top on the build plate."""
     return wp.rotate((0, 0, 0), (1, 0, 0), 180).translate((0, 0, depth))
@@ -132,6 +175,7 @@ if __name__ == "__main__":
     gasket = (cq.Workplane("XY").circle(R_ROOT - 0.4).circle(GASKET_ID / 2).extrude(GASKET_T))
     cq.exporters.export(gasket, "jar_lid_142mm_gasket_TPU.step")
     cq.exporters.export(gasket, "jar_lid_142mm_gasket_TPU.stl", tolerance=0.02, angularTolerance=0.1)
+    gasket_template("jar_lid_142mm_gasket_TEMPLATE")
 
     bb = lid.val().BoundingBox()
     print("lid valid:", lid.val().isValid(), "volume cm3: %.1f" % (lid.val().Volume() / 1000))
