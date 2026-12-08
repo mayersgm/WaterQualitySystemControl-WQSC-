@@ -1,5 +1,7 @@
 """
-Parametric screw lid for a 2-3 gallon glass jar (142 mm lid, single continuous thread).
+Parametric screw lid for a 2-3 gallon glass jar (143 mm lid, single continuous thread).
+2026-12-08: 142 -> 143 mm. The first printed lid (PETG) was a bit tight, so CLEARANCE
+went 0.6 -> 1.1: every lid thread diameter is 1 mm larger.
 Outputs: STEP (opens in Fusion 360) + STL for the lid, a quick-fit test ring, a TPU gasket,
 and a 1:1 PDF/SVG cutting template for a silicone-sheet gasket.
 The lid top carries a 1/4" push-fit bulkhead union (refill inlet, same John Guest-style
@@ -16,7 +18,8 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))  # outputs go next to this 
 # ---------------- PARAMETERS ----------------
 JAR_THREAD_OD   = 139.5   # measured outer diameter across the jar's thread crests
 PITCH           = 4.23    # thread pitch (6 threads/inch, standard for large "400" finish jars) - VERIFY
-CLEARANCE       = 0.6     # radial clearance between jar thread crest and lid thread root
+CLEARANCE       = 1.1     # radial clearance between jar thread crest and lid thread root (was 0.6: printed lid too tight)
+LID_NAME        = "jar_lid_143mm"   # output file prefix
 THREAD_DEPTH    = 1.5     # how far the lid thread sticks inward
 THREAD_BASE_W   = 3.0     # thread width at the lid wall (must be < PITCH)
 THREAD_TIP_W    = 1.0     # thread width at its tip
@@ -139,7 +142,7 @@ def gasket_template(path_base):
     ax.text(cx, cy + 25, "OUTER cut  dia %.1f mm (solid)" % (2 * r_out), ha="center", fontsize=9)
     ax.text(cx, cy + 18, "INNER cut  dia %.1f mm (dashed)" % (2 * r_in), ha="center", fontsize=9)
     ax.text(cx, cy - 20, "ring width %.1f mm" % (r_out - r_in), ha="center", fontsize=8)
-    ax.text(W / 2, H - 15, "142 mm jar lid - silicone gasket cutting template (1:1)",
+    ax.text(W / 2, H - 15, "143 mm jar lid - silicone gasket cutting template (1:1)",
             ha="center", fontsize=11, weight="bold")
     ax.text(W / 2, H - 22, "Print at 100% / Actual size (no 'fit to page'). Check the scale bars before cutting.",
             ha="center", fontsize=8)
@@ -165,17 +168,17 @@ def flip_for_print(wp, depth):
 if __name__ == "__main__":
     lid = make_lid(LID_DEPTH, with_top=True)
     lid_print = flip_for_print(lid, LID_DEPTH)
-    cq.exporters.export(lid_print, "jar_lid_142mm.step")
-    cq.exporters.export(lid_print, "jar_lid_142mm.stl", tolerance=0.02, angularTolerance=0.1)
+    cq.exporters.export(lid_print, LID_NAME + ".step")
+    cq.exporters.export(lid_print, LID_NAME + ".stl", tolerance=0.02, angularTolerance=0.1)
 
     ring_h = 12.0
     ring = make_lid(ring_h, with_top=False)
-    cq.exporters.export(ring, "jar_lid_142mm_TEST_RING.stl", tolerance=0.02, angularTolerance=0.1)
+    cq.exporters.export(ring, LID_NAME + "_TEST_RING.stl", tolerance=0.02, angularTolerance=0.1)
 
     gasket = (cq.Workplane("XY").circle(R_ROOT - 0.4).circle(GASKET_ID / 2).extrude(GASKET_T))
-    cq.exporters.export(gasket, "jar_lid_142mm_gasket_TPU.step")
-    cq.exporters.export(gasket, "jar_lid_142mm_gasket_TPU.stl", tolerance=0.02, angularTolerance=0.1)
-    gasket_template("jar_lid_142mm_gasket_TEMPLATE")
+    cq.exporters.export(gasket, LID_NAME + "_gasket_TPU.step")
+    cq.exporters.export(gasket, LID_NAME + "_gasket_TPU.stl", tolerance=0.02, angularTolerance=0.1)
+    gasket_template(LID_NAME + "_gasket_TEMPLATE")
 
     bb = lid.val().BoundingBox()
     print("lid valid:", lid.val().isValid(), "volume cm3: %.1f" % (lid.val().Volume() / 1000))
