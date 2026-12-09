@@ -87,12 +87,13 @@ RESERVOIR_CAPACITY_G = 11356   # 3 gal (was 9 gal; changed 2026-12-02)
 
 # Fixed safety limits -- NOT operator-adjustable.
 # BENCH TEST VALUES -- revert every value marked "prod:" to the production
-# number before Phase 6. Overflow ceilings sized 2026-12-02 for the bench rig's
-# 1 gal (3785 g) tank on every scale; were 900/900/1200 g when only ~1-2 kg of
-# reference weight was available.
+# number before Phase 6. Overflow ceilings: 900/900/1200 g while only ~1-2 kg
+# of reference weight was available; 3700 g each (2026-12-02) for 1 gal bench
+# tanks; collector/reservoir at their production values since 2026-12-08, when
+# the bench moved to the real 3 gal jars.
 BOILER_OVERFLOW_G = 3700       # prod: 3700 -- hard safety cutoff, above any FULL setpoint
-COLLECTOR_OVERFLOW_G = 3700    # prod: 10800 -- catches a transfer that never happens (valve/pump)
-RESERVOIR_OVERFLOW_G = 3700    # prod: 11000 -- catches a transfer valve stuck open
+COLLECTOR_OVERFLOW_G = 10800   # prod: 10800 -- catches a transfer that never happens (valve/pump)
+RESERVOIR_OVERFLOW_G = 11000   # prod: 11000 -- catches a transfer valve stuck open
 DRY_TANK_FLOOR_G = 200         # heater never runs below this boiler weight
 
 # Transfer-valve leak check (weight-based). With the transfer closed the

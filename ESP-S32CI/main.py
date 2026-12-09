@@ -11,9 +11,6 @@ import hw
 import widgets as w
 from pico_link import PicoLink
 from dashboard import Dashboard
-from calibration import CalibrationScreen
-from settings import SettingsScreen
-from cleaning import CleaningScreen
 from alarm import Alarm
 import net
 
@@ -27,6 +24,12 @@ LV_ERROR_WINDOW_MS = 60 * 1000
 # Hardware watchdog: fed only while the LVGL render loop is proven alive, so a
 # render stall *or* a whole-program hang reboots the HMI instead of leaving a
 # frozen screen. Armed late so tools/esp_deploy.py can still break in at boot.
+# Secondary screens: (module, class). Imported only while the screen is open
+# and dropped from sys.modules when it closes (see _close_secondary_screens).
+SCREEN_MODULES = {"cal": ("calibration", "CalibrationScreen"),
+                  "levels": ("settings", "SettingsScreen"),
+                  "clean": ("cleaning", "CleaningScreen")}
+
 WDT_ARM_AFTER_MS = 20000
 WDT_TIMEOUT_MS = 10000
 RENDER_STALL_MS = 5000
@@ -130,8 +133,19 @@ class App:
             if screen is not None and screen is not self.active:
                 screen.scr.delete()
                 setattr(self, attr, None)
+                # Each secondary screen's module is imported on demand (see
+                # _screen_class): drop it too, so its code doesn't hold heap
+                # the next screen needs. LEVELS ran out of memory (MemoryError
+                # in render, 4.6 KB free) with all of them loaded, 2026-12-08.
+                sys.modules.pop(SCREEN_MODULES[attr][0], None)
         w.forget_all()
         gc.collect()
+        print("heap free after closing screens %d" % gc.mem_free())
+
+    def _screen_class(self, attr):
+        module, cls = SCREEN_MODULES[attr]
+        gc.collect()
+        return getattr(__import__(module), cls)
 
     def show_cal(self):
         # Free any other secondary screen first: rapid taps could otherwise
@@ -139,23 +153,28 @@ class App:
         # (safe here: only screens that aren't active get deleted).
         self._close_secondary_screens()
         if self.cal is None:
-            self.cal = CalibrationScreen(self.send, self.show_dashboard)
+            self.cal = self._screen_class("cal")(self.send, self.show_dashboard)
         self._show(self.cal)
+        print("heap free with CAL open %d" % gc.mem_free())
 
     def show_levels(self):
         self._close_secondary_screens()
         if self.levels is None:
-            self.levels = SettingsScreen(self.send, self.show_dashboard)
+            self.levels = self._screen_class("levels")(self.send, self.show_dashboard)
         self.levels.load(self.limits)
         self._show(self.levels)
+        gc.collect()
+        print("heap free with LEVELS open %d" % gc.mem_free())
         self.send("GET:LIMITS")
 
     def show_clean(self):
         self._close_secondary_screens()
         if self.clean is None:
-            self.clean = CleaningScreen(self.send, self.show_dashboard)
+            self.clean = self._screen_class("clean")(self.send, self.show_dashboard)
         self.clean.load(self.limits)
         self._show(self.clean)
+        gc.collect()
+        print("heap free with CLEAN open %d" % gc.mem_free())
         self.send("GET:LIMITS")
 
     def step(self):

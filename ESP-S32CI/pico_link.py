@@ -9,6 +9,23 @@ from machine import UART
 MAX_BUF_LEN = 4096
 
 
+# Status fields the UI indexes into, and the type each must have when present.
+# Only "state" is required: the Pico's fail-safe status (sensor failure before
+# any normal status) has no "cmd"/"alert" and must still reach the screen.
+_STATUS_TYPES = (("fault", dict), ("valves", dict), ("alert", dict), ("clean", dict),
+                 ("cmd", str), ("state", str))
+
+
+def _status_ok(msg):
+    if not isinstance(msg.get("state"), str):
+        return False
+    for key, typ in _STATUS_TYPES:
+        v = msg.get(key)
+        if v is not None and not isinstance(v, typ):
+            return False
+    return True
+
+
 class PicoLink:
     """UART link to the Pico controller (GPIO22 TX / GPIO35 RX by default,
     see Phase0_Design.md). Owns sending commands and parsing the JSON status
@@ -56,12 +73,22 @@ class PicoLink:
                 self.link_errors += 1
                 self.last_bad_line = line
                 continue
+            if not isinstance(msg, dict):
+                self.link_errors += 1
+                self.last_bad_line = line
+                continue
             if "limits" in msg:
                 self.last_limits = msg
             elif "tdscal" in msg:
                 self.last_tdscal = msg["tdscal"]
-            else:
+            elif _status_ok(msg):
                 newest = msg
+            else:
+                # parsed, but the wrong shape: two lines spliced together
+                # after the UART buffer overflowed while the UI was busy can
+                # still be valid JSON (2026-12-08: "fault" arrived as a float)
+                self.link_errors += 1
+                self.last_bad_line = line
         if newest is not None:
             self.last_status = newest
         return newest

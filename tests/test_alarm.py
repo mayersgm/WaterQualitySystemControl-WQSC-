@@ -119,6 +119,33 @@ class CleanChimeTest(unittest.TestCase):
         self.assertIs(self.a._pattern, alarm.CHIME)
 
 
+class CallbackRaceTest(unittest.TestCase):
+    """LVGL button callbacks can run between statements of update()/_tick()."""
+    def setUp(self):
+        FakeTime.now = 0
+        self.a = alarm.Alarm()
+
+    def test_stop_between_step_advance_and_start_does_not_crash(self):
+        self.a._play(alarm.CHIME)
+        FakeTime.now += 1000
+        self.a._step += 1
+        self.a.stop()                  # ACK callback lands here
+        self.a._start_step()           # must not raise
+        self.a._tick()
+
+    def test_tick_survives_pattern_cleared_mid_tick(self):
+        a = self.a
+        a._play(alarm.CHIME)
+        FakeTime.now += 1000
+        orig = a._start_step
+
+        def cleared_then_start():
+            a._pattern = None          # stop() from a callback
+            orig()
+        a._start_step = cleared_then_start
+        a._tick()                      # must not raise
+
+
 class ClickTest(unittest.TestCase):
     def setUp(self):
         FakeTime.now = 0

@@ -50,8 +50,16 @@ class Alarm:
         self._volume = volume
         self._start_step()
 
+    # Button clicks (click()) and ACK (silence()/stop()) run from LVGL
+    # callbacks, which MicroPython can schedule between any two statements of
+    # the main loop's update()/_tick(). So read self._pattern once into a
+    # local and tolerate it changing underneath (2026-12-08 crash: _tick saw
+    # a pattern, then len(None) a line later).
     def _start_step(self):
-        freq, ms = self._pattern[self._step]
+        p, i = self._pattern, self._step
+        if p is None or i >= len(p):
+            return
+        freq, ms = p[i]
         if freq:
             self._pwm.freq(freq)
             self._pwm.duty_u16(self._volume)
@@ -60,10 +68,11 @@ class Alarm:
         self._step_end = time.ticks_add(time.ticks_ms(), ms)
 
     def _tick(self):
-        if self._pattern is None or time.ticks_diff(time.ticks_ms(), self._step_end) < 0:
+        p = self._pattern
+        if p is None or time.ticks_diff(time.ticks_ms(), self._step_end) < 0:
             return
         self._step += 1
-        if self._step >= len(self._pattern):
+        if self._step >= len(p):
             if not self._repeat:
                 self.stop()
                 return

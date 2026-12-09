@@ -51,8 +51,10 @@ def install():
 
     sys.modules["_thread"] = types.SimpleNamespace(allocate_lock=_Lock,
                                                    start_new_thread=lambda f, a: None)
-    if PICO not in sys.path:
-        sys.path.insert(0, PICO)
+    # always first: ESP-S32CI (added by other test modules) has a main.py too
+    if PICO in sys.path:
+        sys.path.remove(PICO)
+    sys.path.insert(0, PICO)
 
 
 class FakeClock:

@@ -38,8 +38,10 @@ class SettingsScreen:
         self.saved = None
         self.pending = False  # a SET / RESET_LIMITS is awaiting the Pico's reply
 
-        # Defaults/Save live in the header so seven rows plus a two-line
-        # message fit below it
+        # Defaults/Save live in the header. Rows are tapped to select them and
+        # one large -/+ pair at the bottom adjusts the selected row: 14 per-row
+        # buttons (each with three callbacks) needed so much LVGL memory that a
+        # Save on this screen could crash the display (MemoryError, 2026-12-08).
         head = w.box(self.scr, 0, 0, 320, 30, w.PANEL, radius=0)
         w.button(head, lv.SYMBOL.LEFT + " Back", on_back, 2, 2, 62, 26, w.GREY, w.FONT_S)
         w.label(head, "LEVELS", w.FONT_M).align(lv.ALIGN.LEFT_MID, 72, 0)
@@ -48,26 +50,38 @@ class SettingsScreen:
         self.btn_save = w.button(head, lv.SYMBOL.SAVE + " Save", self._save,
                                  238, 2, 80, 26, w.GREEN, w.FONT_S, tone=w.TONE_CMD)
 
+        self.rows = []
         self.val_lbls = {}
         for i, (key, text, vessel, step) in enumerate(ROWS):
-            y = 33 + i * 25
-            w.label(self.scr, text, color=w.MUTED).set_pos(6, y + 5)
-            lbl = w.label(self.scr, "--", w.FONT_M)
-            lbl.set_pos(132, y + 3)
+            row = w.box(self.scr, 0, 32 + i * 23, 320, 22, w.BG, radius=0)
+            row.add_flag(lv.obj.FLAG.CLICKABLE)
+            row.add_event_cb(lambda e, i=i: self._select(i), lv.EVENT.CLICKED, None)
+            w.label(row, text, color=w.MUTED).set_pos(8, 4)
+            lbl = w.label(row, "--", w.FONT_M)
+            lbl.set_pos(150, 2)
             self.val_lbls[key] = lbl
-            for sym, sign, x in ((lv.SYMBOL.MINUS, -1, 234), (lv.SYMBOL.PLUS, 1, 278)):
-                b = w.button(self.scr, sym, lambda k=key, d=sign * step: self._adj(k, d),
-                             x, y, 40, 23, w.PANEL, w.FONT_S, tone=w.TONE_ADJ)
-                b.add_event_cb(lambda e, k=key, d=sign * step: self._adj(k, d),
-                               lv.EVENT.LONG_PRESSED_REPEAT, None)
+            self.rows.append(row)
+        self.sel = 0
 
-        # full-width message line below the rows (end at y=206): two lines
-        # fit, enough for any Pico rejection reason
+        # bottom: - [message, up to 3 lines] +
+        for sym, sign, x in ((lv.SYMBOL.MINUS, -1, 2), (lv.SYMBOL.PLUS, 1, 246)):
+            b = w.button(self.scr, sym, lambda sign=sign: self._adj(sign), x, 196, 72, 42,
+                         w.PANEL, w.FONT_M, tone=w.TONE_ADJ)
+            b.add_event_cb(lambda e, sign=sign: self._adj(sign),
+                           lv.EVENT.LONG_PRESSED_REPEAT, None)
         self.status = w.label(self.scr, "", color=w.MUTED)
-        self.status.set_width(308)
-        self.status.set_pos(6, 209)
+        self.status.set_width(164)
+        self.status.set_pos(78, 197)
         w.set_enabled(self.btn_save, False)
         w.set_text(self.status, "Waiting for Pico limits...")
+        self._select(0, quiet=True)
+
+    def _select(self, i, quiet=False):
+        if not quiet and w.on_press:
+            w.on_press(w.TONE_NAV)
+        self.sel = i
+        for j, row in enumerate(self.rows):
+            w.set_bg(row, w.PANEL if j == i else w.BG)
 
     def load(self, limits):
         """Called when the screen is opened: start editing from the Pico's values."""
@@ -100,10 +114,12 @@ class SettingsScreen:
         else:
             self._refresh("Rejected: %s" % msg.get("err"))
 
-    def _adj(self, key, delta):
+    def _adj(self, sign):
+        """-/+ on the selected row, by that row's step."""
+        key, _, _, step = ROWS[self.sel]
         if self.values is None or key not in self.values:
             return
-        self.values[key] = max(0, self.values[key] + delta)
+        self.values[key] = max(0, self.values[key] + sign * step)
         self._refresh("")
 
     def _problem(self):
