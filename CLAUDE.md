@@ -31,7 +31,7 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
 ## Repo layout
 - `Pico/` — controller firmware. `ESP-S32CI/` — HMI firmware.
 - `tests/` — host tests with a fake Pico (`fake_pico.py`). Run from the repo root:
-  `python3 -m unittest discover tests` (127 pass as of 2026-12-06). Don't use
+  `python3 -m unittest discover tests` (143 pass as of 2026-12-09). Don't use
   `pytest` from the root: the legacy `code.py` shadows Python's `code` module and
   pytest crashes on startup.
 - `tools/` — `esp_deploy.py`, `serial_log.py`, `scale_monitor.py`, and CAD helpers
