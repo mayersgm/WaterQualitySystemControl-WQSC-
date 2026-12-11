@@ -41,28 +41,43 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
   outputs. Run with `~/venvs/cad/bin/python <script>`.
 - `docs/` — main PCB v2 schematic (`wqcs_v2.pdf`), display docs.
 
-## Current status (as of 2026-12-06)
+## Current status (as of 2026-12-11)
+- **LIVE: the system is installed and running** (since about 2026-12-10). Treat
+  firmware changes as changes to a running water system: flash only from the
+  basement Mac, and check the effect on the live unit before and after.
 - **Firmware:** Phases 0-3 and Milestones 1-2 are written and pass the host
   tests: scale-based state machine, ESP32 touchscreen HMI, phone monitoring and
   control with push alerts, fail-safes (loop stall, sensor errors), capacity-based
   batch transfers, 3 gal vessels, and CLEAN mode (guided 8-step boiler cleaning,
-  replaced EMPTY; added 2026-12-06).
+  replaced EMPTY; added 2026-12-06). HMI crash fixes from the 2026-12-08 bench run
+  (alarm callback race, spliced UART lines, LEVELS memory) are in.
+- **Hardware tests:** [Phase2_BenchTest_Sequence.md](Phase2_BenchTest_Sequence.md)
+  is complete (2026-12-11). **CLEAN mode is untested on the hardware by choice:**
+  it will be tested the first time the boiler needs cleaning (it drives the heater:
+  120 F and ≥ 205 F steps, so run it attended).
+  [Milestone2_TestChecklist.md](Milestone2_TestChecklist.md) is not ticked off.
+  The solenoid coil-heating question (long transfers, Phase0_Design.md §7) is
+  still open.
+- **Bench defaults still in the firmware:** `DEFAULT_LIMITS` in `Pico/main.py`
+  are bench values (e.g. boiler_full 600 g, prod 3600). The live unit runs on the
+  limits saved in the Pico's `limits.json`; a missing/corrupt file or the LEVELS
+  **Defaults** button would fall back to the bench values.
 - **Hardware:** main PCB v2 is built, with hand reworks (valve gate pull-downs,
   flyback diodes, display power from VBUS). Enclosure v2, the display case and the
-  transfer box are designed, with STLs exported. Jar lid for the 3 gal vessels is designed (`CAD/JARS/`, 1/4" push-fit
-  bulkhead inlet in the centre, 1 mm air vent, printable TPU gasket and a 1:1
-  silicone-gasket cutting template); its thread pitch is still unverified — print
-  the TEST_RING first.
-- **Not yet run on the hardware:** CLEAN mode, the
-  [Phase2_BenchTest_Sequence.md](Phase2_BenchTest_Sequence.md) checks and the
-  [Milestone2_TestChecklist.md](Milestone2_TestChecklist.md) checks. The solenoid
-  coil-heating question (long transfers, Phase0_Design.md §7) is still open.
+  transfer box are designed, with STLs exported. **Jar lid** for the 3 gal vessels
+  (`CAD/JARS/jar_lid.py`, 143 mm: 1/4" push-fit bulkhead inlet in the centre, 1 mm
+  air vent, TPU gasket and a 1:1 silicone-gasket cutting template) is printed in
+  Creality Hyper PETG and fits (2026-12-09). It printed cleanly only after a
+  +0.05 mm Z-offset; K1 Max slicer presets are in `CAD/JARS/slicer/`.
 
 ## Next steps
-1. Bench-test CLEAN mode on the hardware (it drives the heater: 120 F and ≥ 205 F
-   steps), then the Phase 2 and Milestone 2 checklists.
-2. Jar lid: print the test ring, measure the bulkhead union, then print the lid.
-3. Next main PCB (v3): [PCB_v3_Checklist.md](PCB_v3_Checklist.md) — v2 hand
+1. Set `DEFAULT_LIMITS` in `Pico/main.py` to the production values (the `prod:`
+   comments), so a reset can't bring back bench values on the live unit.
+2. Work through [Milestone2_TestChecklist.md](Milestone2_TestChecklist.md) on the
+   live system where it's safe to do so, and settle the solenoid coil-heating
+   question from a real transfer.
+3. CLEAN mode: first real run when the boiler needs cleaning, attended.
+4. Next main PCB (v3): [PCB_v3_Checklist.md](PCB_v3_Checklist.md) — v2 hand
    reworks to make part of the design, open fixes, and the DS18B20 temperature
    input for TDS compensation.
 

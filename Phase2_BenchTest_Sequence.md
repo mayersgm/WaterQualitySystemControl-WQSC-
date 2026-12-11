@@ -10,23 +10,23 @@ Legend: G=green LED (main valve), B=blue LED (transfer valve), R=red LED
 ## 0. Valve fail-safe with the Pico removed (run first, every new or reworked board)
 Also rerun after any change to the VP5 voltage (§9). See `Phase0_Design.md` §8. This needs the gate pull-down fix; it failed on
 2026-11-27 before the fix (all three valves energized with no Pico).
-- [ ] **Pico removed**, 12 V applied.
+- [x] **Pico removed**, 12 V applied.
   **Expect**: main valve, refill solenoid and transfer solenoid all stay
   **off**, and the channel indicator LEDs are dark. If any valve pulls in,
   remove 12 V at once (the main valve would be feeding the boiler
   uncontrolled).
-- [ ] Still powered, after ~1 min: touch Q1, Q2 and Q3 (IRF520s).
+- [x] Still powered, after ~1 min: touch Q1, Q2 and Q3 (IRF520s).
   **Expect**: cold. A warm Q1 with its valve "off" means its gate is floating
   part-way on.
-- [ ] **Pico fitted**, firmware running. Open a valve (e.g. `START` until the
+- [x] **Pico fitted**, firmware running. Open a valve (e.g. `START` until the
   main valve opens), then press the Pico's reset / unplug its USB.
   **Expect**: the open valve drops out within a second and stays off while
   the Pico reboots. Repeat for the refill and transfer solenoids.
-- [ ] With the flyback diodes fitted (§8a), switch each valve on and off
+- [x] With the flyback diodes fitted (§8a), switch each valve on and off
   ~10 times from the touchscreen or phone.
   **Expect**: clean switching, no Pico or display reset, and the display's
   link-error count doesn't jump.
-- [ ] Power-cycle the whole board (12 V and Pico together).
+- [x] Power-cycle the whole board (12 V and Pico together).
   **Expect**: no valve clicks open during boot, before `main.py` takes over.
 
 ## 1. Power-on / idle sanity check
