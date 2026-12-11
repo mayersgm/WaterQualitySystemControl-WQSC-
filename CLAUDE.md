@@ -42,7 +42,7 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
 - `docs/` — main PCB v2 schematic (`wqcs_v2.pdf`), display docs.
 
 ## Current status (as of 2026-12-11)
-- **LIVE: the system is installed and running** (since about 2026-12-10). Treat
+- **LIVE: the system is installed and running** (reported 2026-12-11). Treat
   firmware changes as changes to a running water system: flash only from the
   basement Mac, and check the effect on the live unit before and after.
 - **Firmware:** Phases 0-3 and Milestones 1-2 are written and pass the host
@@ -58,10 +58,12 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
   [Milestone2_TestChecklist.md](Milestone2_TestChecklist.md) is not ticked off.
   The solenoid coil-heating question (long transfers, Phase0_Design.md §7) is
   still open.
-- **Bench defaults still in the firmware:** `DEFAULT_LIMITS` in `Pico/main.py`
-  are bench values (e.g. boiler_full 600 g, prod 3600). The live unit runs on the
-  limits saved in the Pico's `limits.json`; a missing/corrupt file or the LEVELS
-  **Defaults** button would fall back to the bench values.
+- **Limits:** the live unit's levels were set to production values on the unit
+  (2026-12-11), and `DEFAULT_LIMITS` in `Pico/main.py` now holds the same
+  production values, so the LEVELS **Defaults** button or a lost `limits.json`
+  no longer falls back to bench numbers. That firmware change still needs flashing
+  to the Pico (basement Mac). Host tests use their own bench limits
+  (`tests/fake_pico.py` `TEST_LIMITS`), not the firmware defaults.
 - **Hardware:** main PCB v2 is built, with hand reworks (valve gate pull-downs,
   flyback diodes, display power from VBUS). Enclosure v2, the display case and the
   transfer box are designed, with STLs exported. **Jar lid** for the 3 gal vessels
@@ -71,8 +73,8 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
   +0.05 mm Z-offset; K1 Max slicer presets are in `CAD/JARS/slicer/`.
 
 ## Next steps
-1. Set `DEFAULT_LIMITS` in `Pico/main.py` to the production values (the `prod:`
-   comments), so a reset can't bring back bench values on the live unit.
+1. Flash the updated `Pico/main.py` (production `DEFAULT_LIMITS`) at a convenient
+   time.
 2. Work through [Milestone2_TestChecklist.md](Milestone2_TestChecklist.md) on the
    live system where it's safe to do so, and settle the solenoid coil-heating
    question from a real transfer.

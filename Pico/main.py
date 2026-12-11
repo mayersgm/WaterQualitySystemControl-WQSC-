@@ -116,15 +116,15 @@ TRANSFER_STALL_S = 180
 # Default fill/drain setpoints, used until the operator changes them from the
 # HMI (SET:...), which persists them to limits.json -- see limits.py.
 DEFAULT_LIMITS = {
-    "boiler_topoff": 300,      # prod: 3200 -- refill turns on below this (covers cold-start empty too)
-    "boiler_full": 600,        # prod: 3600 -- refill turns off at/above this
-    "collector_empty": 100,    # prod: 300
-    "collector_full": 500,     # prod: 10500
-    "reservoir_full": 1000,    # prod: 10800 -- usable reservoir capacity for the transfer rule
+    "boiler_topoff": 3200,      # prod: 3200 -- refill turns on below this (covers cold-start empty too)
+    "boiler_full": 3600,        # prod: 3600 -- refill turns off at/above this
+    "collector_empty": 300,    # prod: 300
+    "collector_full": 10500,     # prod: 10500
+    "reservoir_full": 10800,    # prod: 10800 -- usable reservoir capacity for the transfer rule
                                #   (must be >= COLLECTOR_OVERFLOW_G, see limits.py)
-    "reservoir_low": 300,      # prod: 3000 -- below this a transfer may start before the
+    "reservoir_low": 3000,      # prod: 3000 -- below this a transfer may start before the
                                #   collector is FULL (0 = off)
-    "refill_timeout_s": 90,    # prod: 300 -- seconds; operator-adjustable since 2026-12-03
+    "refill_timeout_s": 300,    # prod: 300 -- seconds; operator-adjustable since 2026-12-03
                                #   because refill time depends on the supply pressure
     "clean_level": 1900,       # CLEAN mode descaling level: about half of the 1 gal boiler,
                                #   just above the scale line (set on the cleaning screen)
