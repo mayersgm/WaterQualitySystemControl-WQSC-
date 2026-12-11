@@ -58,12 +58,15 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
   [Milestone2_TestChecklist.md](Milestone2_TestChecklist.md) is not ticked off.
   The solenoid coil-heating question (long transfers, Phase0_Design.md §7) is
   still open.
-- **Limits:** the live unit's levels were set to production values on the unit
-  (2026-12-11), and `DEFAULT_LIMITS` in `Pico/main.py` now holds the same
-  production values, so the LEVELS **Defaults** button or a lost `limits.json`
-  no longer falls back to bench numbers. That firmware change still needs flashing
-  to the Pico (basement Mac). Host tests use their own bench limits
-  (`tests/fake_pico.py` `TEST_LIMITS`), not the firmware defaults.
+- **Limits:** production values. `DEFAULT_LIMITS` in `Pico/main.py` was set to
+  the production numbers and flashed to the Pico (and the display updated) from
+  the basement Mac earlier the week of 2026-12-07; the repo copy matches as of
+  2026-12-11. Host tests use their own bench limits (`tests/fake_pico.py`
+  `TEST_LIMITS`), not the firmware defaults.
+- **LEVELS screen (operator limits) changed 2026-12-08 to save display memory:**
+  tap a row to select it, then one large -/+ pair at the bottom adjusts the
+  selected row by its step (replaced 14 per-row -/+ buttons that could crash the
+  display on Save). CAL/LEVELS/CLEAN screens load on open and unload on close.
 - **Hardware:** main PCB v2 is built, with hand reworks (valve gate pull-downs,
   flyback diodes, display power from VBUS). Enclosure v2, the display case and the
   transfer box are designed, with STLs exported. **Jar lid** for the 3 gal vessels
@@ -73,13 +76,11 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
   +0.05 mm Z-offset; K1 Max slicer presets are in `CAD/JARS/slicer/`.
 
 ## Next steps
-1. Flash the updated `Pico/main.py` (production `DEFAULT_LIMITS`) at a convenient
-   time.
-2. Work through [Milestone2_TestChecklist.md](Milestone2_TestChecklist.md) on the
+1. Work through [Milestone2_TestChecklist.md](Milestone2_TestChecklist.md) on the
    live system where it's safe to do so, and settle the solenoid coil-heating
    question from a real transfer.
-3. CLEAN mode: first real run when the boiler needs cleaning, attended.
-4. Next main PCB (v3): [PCB_v3_Checklist.md](PCB_v3_Checklist.md) — v2 hand
+2. CLEAN mode: first real run when the boiler needs cleaning, attended.
+3. Next main PCB (v3): [PCB_v3_Checklist.md](PCB_v3_Checklist.md) — v2 hand
    reworks to make part of the design, open fixes, and the DS18B20 temperature
    input for TDS compensation.
 
@@ -94,6 +95,11 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
   there (no SSH key on it). If work does get committed there, check `git log` and
   `git branch` from the main Mac before pushing (2026-12-06: CLEAN mode arrived
   that way on a local `clean-mode` branch and was merged from here).
+- Firmware flashed from the basement Mac must also be saved in this folder, so
+  the main Mac sees and commits it: on 2026-12-11 the production
+  `DEFAULT_LIMITS` were on the Pico but this folder still had the bench values
+  (re-entered here from the `prod:` comments). Before flashing, check
+  `git status` shows the change.
 - The git author identity is set in this repo's `.git/config` (2026-12-06), so it
   is the same on both Macs.
 - iCloud can create `"<name> 2"` conflict copies, including inside `.git` (e.g.
