@@ -54,7 +54,6 @@ a{color:#7fb8ff}
 ol.steps{margin:12px 0 0;padding:0;list-style:none;counter-reset:s}
 ol.steps li{counter-increment:s;position:relative;padding:0 0 14px 44px}
 ol.steps li:before{content:counter(s);position:absolute;left:0;top:-1px;width:30px;height:30px;border-radius:50%;background:var(--water);color:#fff;font-weight:700;display:grid;place-items:center;font-size:15px}
-.blank{display:inline-block;min-width:9em;border-bottom:2px dashed var(--muted);color:var(--muted);font-size:14px;padding:0 4px}
 code{background:#0b1015;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:15px;overflow-wrap:anywhere}
 /* colour key */
 .key{display:grid;gap:8px}
@@ -79,7 +78,6 @@ code{background:#0b1015;border:1px solid var(--line);border-radius:6px;padding:1
 .fix{display:grid;gap:10px}
 .fix div{background:var(--panel);border-radius:12px;padding:12px 14px}
 .fix b{display:block;margin-bottom:2px}
-footer{color:var(--muted);font-size:14px}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 </style>
 </head>
@@ -93,7 +91,7 @@ footer{color:var(--muted);font-size:14px}
    <ul class="rules">
     <li><b>An alert arrives?</b> Open the WQCS app or look at the touchscreen, then find the alert below and do what it says.</li>
     <li><b>Banner is red (FAULT)?</b> The system has already stopped itself safely. Fix the cause, then tap <b>ACK fault</b>.</li>
-    <li><b>Not sure?</b> Tap <b>STOP</b> and call <span class="blank">name / phone</span>. Stopping never does harm.</li>
+    <li><b>Not sure?</b> Tap <b>STOP</b> and call the owner. Stopping never does harm.</li>
    </ul>
   </div>
   <div>
@@ -127,10 +125,10 @@ footer{color:var(--muted);font-size:14px}
     <h3>1. The WQCS app (at home)</h3>
     <p>Lets you watch the system and send commands. It only works when your phone is on the home WiFi.</p>
     <ol class="steps">
-     <li>Join the home WiFi: <span class="blank">network name</span></li>
+     <li>Join the home WiFi.</li>
      <li>In <b>Safari</b>, go to <code>http://192.168.50.140/</code></li>
      <li>Tap <b>Share</b>, then <b>Add to Home Screen</b>. It appears as <b>WQCS</b>.</li>
-     <li>The first time you tap a button, it asks for the command PIN: <span class="blank">ask the owner</span>. Your phone remembers it.</li>
+     <li>The first time you tap a button, it asks for the command PIN. Your phone remembers it.</li>
     </ol>
    </div>
    <div class="card">
@@ -138,7 +136,7 @@ footer{color:var(--muted);font-size:14px}
     <p>The system sends alerts through the free <b>ntfy</b> app. These reach you away from home too.</p>
     <ol class="steps">
      <li>Install <b>ntfy</b> from the App Store.</li>
-     <li>Tap <b>+</b> and subscribe to the WQCS topic: <span class="blank">ask the owner</span>. Keep it private: anyone with the name can read the alerts.</li>
+     <li>Tap <b>+</b> and subscribe to the WQCS topic. Keep it private: anyone with the name can read the alerts.</li>
      <li>Allow notifications when asked.</li>
      <li>In the WQCS app, tap <b>Send test alert</b> at the bottom. A test alert should arrive within a minute.</li>
     </ol>
@@ -172,7 +170,7 @@ footer{color:var(--muted);font-size:14px}
 <section class="band" id="alerts">
  <div class="wrap">
   <h2>Alerts and what to do</h2>
-  <div class="warn"><b>For any FAULT:</b> the system has already stopped distilling and closed its valves. Nothing needs doing in a hurry unless water is on the floor. If you see a leak, tap <b>STOP</b> and close the water supply valve at <span class="blank">where</span>.</div>
+  <div class="warn"><b>For any FAULT:</b> the system has already stopped distilling and closed its valves. Nothing needs doing in a hurry unless water is on the floor. If you see a leak, tap <b>STOP</b> and close the water supply valve.</div>
   <div class="legend"><span><i style="background:var(--red)"></i>urgent: breaks through Focus</span><span><i style="background:var(--amber)"></i>high</span><span><i style="background:var(--blue)"></i>normal</span><span><i style="background:var(--green)"></i>for information</span></div>
   <div class="al" id="al"></div>
  </div>
@@ -198,12 +196,7 @@ footer{color:var(--muted);font-size:14px}
  </div>
 </section>
 
-<footer class="band">
- <div class="wrap">
-  <p><b>Owner / who to call:</b> <span class="blank">name</span> <span class="blank">phone</span></p>
-  <p>Water supply shut-off: <span class="blank">where</span> · Distiller power switch: <span class="blank">where</span></p>
- </div>
-</footer>
+
 
 <script>
 {
