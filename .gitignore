@@ -11,3 +11,6 @@ CAD/**/*.HEIC
 # Runtime / test logs
 *.log
 *.log.[0-9]
+
+# WQCS logger CSVs copied from the Pi for analysis
+logs/

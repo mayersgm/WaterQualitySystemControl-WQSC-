@@ -1,0 +1,24 @@
+# systemd service for tools/wqcs_logger.py on the Raspberry Pi 4.
+#
+# Install (on the Pi, replace "pi" below if your user name differs):
+#   mkdir -p ~/wqcs && cp wqcs_logger.py ~/wqcs/
+#   sudo cp wqcs-logger.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now wqcs-logger
+# Check it:   systemctl status wqcs-logger      (should say "active (running)")
+#             tail -f ~/wqcs_logs/wqcs_$(date +%F).csv
+# Stop it:    sudo systemctl stop wqcs-logger
+
+[Unit]
+Description=WQCS status logger (polls the display's /status over WiFi)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=pi
+ExecStart=/usr/bin/python3 /home/pi/wqcs/wqcs_logger.py --dir /home/pi/wqcs_logs --every 5
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

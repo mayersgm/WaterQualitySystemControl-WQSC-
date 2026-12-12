@@ -34,12 +34,15 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
   `python3 -m unittest discover tests` (143 pass as of 2026-12-09). Don't use
   `pytest` from the root: the legacy `code.py` shadows Python's `code` module and
   pytest crashes on startup.
-- `tools/` — `esp_deploy.py`, `serial_log.py`, `scale_monitor.py`, and CAD helpers
+- `tools/` — `esp_deploy.py`, `serial_log.py`, `scale_monitor.py`, `wqcs_logger.py`
+  (+ `wqcs-logger.service`, the Pi's WiFi status logger), and CAD helpers
   (`cad_render.py`, `cad_inspect.py`).
 - `CAD/` — CadQuery scripts (`wqcs_case_v2.py`, `wqcs_transfer_box.py`,
   `wqcs_display_v2.py`, `wqcs_fit_test.py`, `JARS/jar_lid.py`) and their STEP/STL
   outputs. Run with `~/venvs/cad/bin/python <script>`.
-- `docs/` — main PCB v2 schematic (`wqcs_v2.pdf`), display docs.
+- `docs/` — main PCB v2 schematic (`wqcs_v2.pdf`), display docs, and
+  `WQCS_User_Guide.html`, the household guide (published as a claude.ai page from
+  the user's Pro account; republish it there after editing).
 
 ## Current status (as of 2026-12-11)
 - **LIVE: the system is installed and running** (reported 2026-12-11). Treat
@@ -76,11 +79,26 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
   +0.05 mm Z-offset; K1 Max slicer presets are in `CAD/JARS/slicer/`.
 
 ## Next steps
-1. Work through [Milestone2_TestChecklist.md](Milestone2_TestChecklist.md) on the
+1. **Raspberry Pi 4 logger:** set up the Pi (Raspberry Pi OS Lite, SSH, home WiFi,
+   reserved address), then install `tools/wqcs_logger.py` with
+   `tools/wqcs-logger.service` (install steps in the service file; the user name
+   there is assumed `pi`). It polls the display's read-only `GET /status` every
+   5 s into daily CSVs in `~/wqcs_logs`. Logs reach Claude by copying them into
+   `logs/` in this folder (gitignored). Use them for items 2 and 3.
+2. **CLEAN sanitize temperature:** `STEAM_TEMP_F = 205` (`Pico/clean.py`, mirrored
+   in `ESP-S32CI/cleaning.py`) can never be reached: the boiler reading tops out
+   around 196 F (user, 2026-12-11). Set it a few degrees below the boiling plateau
+   seen in the logged `temp_f`, update tests, flash before the first cleaning, and
+   update the user guide's step 7 ("205 F").
+3. Settle the provisional firmware values from logged data: transfer stall
+   (`TRANSFER_STALL_DROP_G`/`_S`, from measured transfer rates) and the
+   pressure-switch settle time on mains pressure (`VALVE_SETTLE_S`).
+4. Work through [Milestone2_TestChecklist.md](Milestone2_TestChecklist.md) on the
    live system where it's safe to do so, and settle the solenoid coil-heating
    question from a real transfer.
-2. CLEAN mode: first real run when the boiler needs cleaning, attended.
-3. Next main PCB (v3): [PCB_v3_Checklist.md](PCB_v3_Checklist.md) — v2 hand
+5. CLEAN mode: first real run when the boiler needs cleaning, attended (monthly,
+   Friday to Sunday; see the user guide).
+6. Next main PCB (v3): [PCB_v3_Checklist.md](PCB_v3_Checklist.md) — v2 hand
    reworks to make part of the design, open fixes, and the DS18B20 temperature
    input for TDS compensation.
 
