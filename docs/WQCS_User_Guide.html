@@ -76,6 +76,14 @@ code{background:#0b1015;border:1px solid var(--line);border-radius:6px;padding:1
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .warn{background:#2a1416;border:1px solid #5a2428;border-radius:14px;padding:14px 16px;margin-bottom:16px}
 .fix{display:grid;gap:10px}
+.cl{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.cl li{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,9em);gap:4px 14px;align-items:start;background:var(--panel);border-radius:14px;padding:14px 16px}
+.cl .n{width:36px;height:36px;border-radius:50%;background:var(--teal);color:#fff;font-weight:700;display:grid;place-items:center}
+.cl h3{margin:4px 0 4px}.cl p{margin:0;color:#c9d4dd}
+.cl .t{font-weight:650;color:#7fe0dc;padding-top:6px;text-align:right}
+@media(max-width:600px){.cl li{grid-template-columns:44px minmax(0,1fr)}.cl .t{grid-column:2;text-align:left;padding-top:0}}
+.kit{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;padding:0;list-style:none}
+.kit li{background:var(--panel);border-radius:999px;padding:7px 14px;font-size:15px}
 .fix div{background:var(--panel);border-radius:12px;padding:12px 14px}
 .fix b{display:block;margin-bottom:2px}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
@@ -114,7 +122,7 @@ code{background:#0b1015;border:1px solid var(--line);border-radius:6px;padding:1
 </header>
 
 <nav class="scroll" aria-label="Sections">
- <a href="#setup">Set up your phone</a><a href="#colours">What the colours mean</a><a href="#buttons">Buttons</a><a href="#alerts">Alerts and what to do</a><a href="#touchscreen">The touchscreen</a><a href="#help">If something's wrong</a>
+ <a href="#setup">Set up your phone</a><a href="#colours">What the colours mean</a><a href="#buttons">Buttons</a><a href="#alerts">Alerts and what to do</a><a href="#cleaning">Cleaning the boiler</a><a href="#touchscreen">The touchscreen</a><a href="#help">If something's wrong</a>
 </nav>
 
 <section class="band" id="setup">
@@ -176,13 +184,29 @@ code{background:#0b1015;border:1px solid var(--line);border-radius:6px;padding:1
  </div>
 </section>
 
+<section class="band" id="cleaning">
+ <div class="wrap">
+  <h2>Cleaning the boiler: about two days, mostly waiting</h2>
+  <p>Cleaning removes the scale that builds up in the boiler. It's started and run from the <b>touchscreen</b>: tap <b>CLEAN</b>, then follow the screen. Each time a step needs you, the touchscreen chimes and an alert arrives saying what to do; do it, then press <b>NEXT</b>. Timed steps move on by themselves.</p>
+  <p><b>Have ready:</b></p>
+  <ul class="kit"><li>Descaler</li><li>White vinegar, about a quart</li><li>A wet vacuum or cup to empty the boiler</li><li>A towel</li></ul>
+  <ol class="cl" id="cl"></ol>
+  <div class="fix" style="margin-top:18px">
+   <div><b>While cleaning</b>No water goes to the reservoir from step 2 until cleaning is finished, so descaler, vinegar and flush water can't reach the tap. All the usual safety checks stay on; a fault pauses the current step until it's dealt with and ACKed.</div>
+   <div><b>Pausing and stopping</b>Cleaning remembers where it was if the power goes off or someone taps STOP: tap <b>CLEAN</b> again and press <b>NEXT</b> to carry on. A soak timer only gets longer, never shorter. To abandon cleaning completely, press <b>CANCEL</b> twice on the cleaning screen.</div>
+   <div><b>"No boiler temperature"</b>If the temperature sensor stops reading during heating, the heater stays off and an alert says so. Cleaning carries on once it reads again; call the owner if it doesn't.</div>
+   <div><b>On the phone</b>The app shows the cleaning step and time left, but it can't control cleaning: NEXT and CANCEL are only on the touchscreen.</div>
+  </div>
+ </div>
+</section>
+
 <section class="band" id="touchscreen">
  <div class="wrap">
   <h2>The touchscreen</h2>
   <p>It shows the same banner, levels and buttons as the app, plus a few things only the owner should use:</p>
   <div class="fix">
    <div><b>ACK (in the banner)</b>The same as ACK fault in the app. It also silences the alarm sound.</div>
-   <div><b>CLEAN</b>Guided boiler cleaning, step by step, over about two days. The touchscreen and alerts say what to do at each step; press <b>NEXT</b> when a step is done. Owner only.</div>
+   <div><b>CLEAN</b>Guided boiler cleaning. See <a href="#cleaning">Cleaning the boiler</a>.</div>
    <div><b>LVL (levels)</b>The fill and empty levels for each vessel. Tap a row to pick it, then use the big <b>−</b> and <b>+</b> at the bottom, then <b>Save</b>. Owner only: don't tap <b>Defaults</b> unless asked.</div>
    <div><b>CAL</b>Calibrates the scales under the vessels. Leave it alone.</div>
   </div>
@@ -236,6 +260,19 @@ const al = [
 ];
 document.getElementById("al").innerHTML = al.map(([c,t,m,d]) =>
  `<div class="${c}"><h3>${t}</h3><p>${m}</p><p style="margin-top:6px"><b>Do:</b> ${d}</p></div>`).join("");
+
+const cl = [
+ ["Lower the water","The system keeps distilling without refilling, so the boiler boils down to the cleaning level (about half full). Clean water still goes to the reservoir.","When it's at the level: remove the charcoal filter, press NEXT.","A few hours"],
+ ["Heat","The heater warms the water to 120 F, then turns off.","Add the descaler, put the cover back, press NEXT.","Under an hour"],
+ ["Descaler soak","Everything is off while the descaler works.","Nothing: wait.","24 hours"],
+ ["Drain","Everything stays off.","Drain the boiler and vacuum out the loosened scale. NEXT only works once the boiler is empty.","Your time"],
+ ["Vinegar soak","You fill the boiler by hand with half water, half white vinegar, up to the cleaning level.","Fill it, press NEXT. Then wait.","12 hours"],
+ ["Drain again","Everything stays off.","Drain and vacuum as needed, press NEXT once it's empty.","Your time"],
+ ["Sanitize","The boiler refills and boils; a 30 minute timer starts once it reaches 205 F. The charcoal filter stays out.","When it's done: put the charcoal filter back, open the relief valve, press NEXT.","1 to 2 hours"],
+ ["Flush","Normal distilling; the first water out runs to drain through the relief valve until it tests pure (under 30 ppm).","When the alert says the flush is complete: close the relief valve, press NEXT. Normal running resumes.","Until it tests clean"]
+];
+document.getElementById("cl").innerHTML = cl.map(([h,w,d,t],i) =>
+ `<li><span class="n">${i+1}</span><div><h3>${h}</h3><p>${w}</p><p style="margin-top:6px"><b>You:</b> ${d}</p></div><span class="t">${t}</span></li>`).join("");
 
 const fix = [
  ["The app says OFFLINE","Make sure your phone is on the home WiFi, not mobile data. If it still won't load, the touchscreen's address may have changed: tell the owner."],
