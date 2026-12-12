@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WQCS water system guide</title>
+<meta name="claude:search" content="A household guide to the WQCS home water distiller: how to set up the WQCS phone app and ntfy alerts, what the app's colours, levels and buttons mean, and what to do for each alert. Dark, phone-first page styled like the app itself, with a drawn app screen, a colour key and an alert-by-alert action list. Also known as a user manual, quick-start or how-to.">
+<style>
+:root{color-scheme:dark;--bg:#0b1015;--panel:#16202a;--line:#243240;--ink:#e8eef3;--muted:#93a3b1;
+--green:#2e9e4f;--blue:#2a6fd6;--amber:#e0a020;--red:#d23a3a;--grey:#56626d;--teal:#1a9a96;--purple:#7b4bc4;--water:#3a8ee6}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,5vw,60px) max(5vw,16px);border-top:1px solid var(--line)}
+.wrap{max-width:1100px;margin:0 auto}
+h1{font-size:clamp(34px,7vw,50px);line-height:1.05;margin:0 0 14px;letter-spacing:-.02em}
+h2{font-size:clamp(25px,4.5vw,34px);line-height:1.1;margin:0 0 18px;letter-spacing:-.01em}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:66ch}
+a{color:#7fb8ff}
+.lede{font-size:18px;color:#c9d4dd}
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(24px,5vw,64px);align-items:center;padding-top:clamp(24px,5vw,56px)}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+.rules{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px}
+.rules li{background:var(--panel);border-radius:12px;padding:12px 14px}
+.rules b{color:#fff}
+.scroll{display:flex;gap:8px;overflow-x:auto;padding:14px max(5vw,16px);border-top:1px solid var(--line);scrollbar-width:none}
+.scroll a{flex:none;color:var(--ink);text-decoration:none;background:var(--panel);border-radius:999px;padding:9px 14px;font-size:15px;min-height:40px;display:flex;align-items:center}
+.scroll a:focus-visible,a:focus-visible{outline:2px solid var(--water);outline-offset:2px}
+/* the drawn phone */
+.phone{width:min(100%,330px);margin:0 auto;background:#05080b;border-radius:44px;padding:14px;box-shadow:0 0 0 2px #2b3845,0 30px 60px -20px #000}
+.scr{background:var(--bg);border-radius:32px;padding:30px 12px 16px;position:relative;font-size:14px}
+.scr:before{content:"";position:absolute;top:10px;left:50%;width:84px;height:20px;margin-left:-42px;background:#05080b;border-radius:12px}
+.bn{border-radius:10px;padding:10px 12px;font-weight:650;font-size:16px;margin-bottom:6px}
+.sub{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin:0 2px 8px}
+.v{background:var(--panel);border-radius:10px;padding:8px 10px;margin-bottom:6px}
+.vr{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;color:var(--muted);letter-spacing:.04em}
+.vr b{color:var(--ink);font-size:15px;letter-spacing:0}
+.bar{height:10px;background:#0b1015;border-radius:5px;overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;background:var(--water)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.chips span{font-size:10px;padding:2px 7px;border-radius:99px;background:var(--line);color:var(--muted)}
+.chips .on{background:var(--blue);color:#fff}.chips .hot{background:var(--amber);color:#111}
+.tl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:6px}
+.tl div{background:var(--panel);border-radius:10px;padding:6px 7px;font-size:9.5px;color:var(--muted)}
+.tl b{display:block;font-size:14px;color:var(--green)}
+.bt{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.bt span{border-radius:10px;padding:10px 4px;text-align:center;font-weight:650;font-size:13px;color:#fff;background:var(--grey)}
+.note{font-size:13px;color:var(--muted);text-align:center;margin-top:10px}
+/* steps */
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,36px)}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:16px;padding:20px}
+ol.steps{margin:12px 0 0;padding:0;list-style:none;counter-reset:s}
+ol.steps li{counter-increment:s;position:relative;padding:0 0 14px 44px}
+ol.steps li:before{content:counter(s);position:absolute;left:0;top:-1px;width:30px;height:30px;border-radius:50%;background:var(--water);color:#fff;font-weight:700;display:grid;place-items:center;font-size:15px}
+.blank{display:inline-block;min-width:9em;border-bottom:2px dashed var(--muted);color:var(--muted);font-size:14px;padding:0 4px}
+code{background:#0b1015;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:15px;overflow-wrap:anywhere}
+/* colour key */
+.key{display:grid;gap:8px}
+.key div{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:4px 16px;align-items:center;background:var(--panel);border-radius:12px;padding:10px 12px}
+@media(max-width:600px){.key div{grid-template-columns:minmax(0,1fr)}}
+.key span{border-radius:8px;padding:7px 10px;font-weight:650;color:#fff}
+.key .dark{color:#111}
+/* buttons */
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.btns .card{padding:16px}
+.pill{display:inline-block;border-radius:10px;padding:6px 14px;font-weight:700;color:#fff;margin-bottom:8px}
+/* alerts */
+.al{display:grid;gap:10px}
+.al div{background:var(--panel);border-radius:14px;padding:14px 16px;border-left:6px solid var(--grey)}
+.al .u{border-left-color:var(--red)}.al .h{border-left-color:var(--amber)}.al .d{border-left-color:var(--blue)}.al .ok{border-left-color:var(--green)}
+.al h3{font-size:17px}
+.al p{margin:0;color:#c9d4dd}
+.al small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--muted);margin:-6px 0 16px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.warn{background:#2a1416;border:1px solid #5a2428;border-radius:14px;padding:14px 16px;margin-bottom:16px}
+.fix{display:grid;gap:10px}
+.fix div{background:var(--panel);border-radius:12px;padding:12px 14px}
+.fix b{display:block;margin-bottom:2px}
+footer{color:var(--muted);font-size:14px}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+
+<header class="band" style="border:0">
+ <div class="wrap hero">
+  <div>
+   <h1>Using the WQCS water system</h1>
+   <p class="lede">The distiller runs itself. It fills the boiler, distills into the collector jar and moves the water to the reservoir that feeds the tap. Most days you won't need to do anything.</p>
+   <ul class="rules">
+    <li><b>An alert arrives?</b> Open the WQCS app or look at the touchscreen, then find the alert below and do what it says.</li>
+    <li><b>Banner is red (FAULT)?</b> The system has already stopped itself safely. Fix the cause, then tap <b>ACK fault</b>.</li>
+    <li><b>Not sure?</b> Tap <b>STOP</b> and call <span class="blank">name / phone</span>. Stopping never does harm.</li>
+   </ul>
+  </div>
+  <div>
+   <div class="phone" role="img" aria-label="The WQCS app showing RUN - distilling, with boiler, collector and reservoir levels">
+    <div class="scr">
+     <div class="bn" style="background:var(--green)">RUN - distilling</div>
+     <div class="sub"><span>updated 1 s ago</span><span>WiFi -52 dBm</span></div>
+     <div class="v"><div class="vr">BOILER <b>3.41 kg <small style="color:var(--muted);font-size:11px">95%</small></b></div><div class="bar"><i style="width:95%"></i></div>
+      <div class="chips"><span class="on">MAIN valve</span><span>REFILL</span><span class="hot">HEATER</span><span>PRESSURE SW</span></div></div>
+     <div class="v"><div class="vr">COLLECTOR <b>5.12 kg <small style="color:var(--muted);font-size:11px">49%</small></b></div><div class="bar"><i style="width:49%"></i></div>
+      <div class="chips"><span>TRANSFER</span></div></div>
+     <div class="v"><div class="vr">RESERVOIR <b>7.80 kg <small style="color:var(--muted);font-size:11px">72%</small></b></div><div class="bar"><i style="width:72%"></i></div></div>
+     <div class="tl"><div>BOILER TEMP<b style="color:var(--amber)">211 F</b></div><div>TDS-1 DISTILL<b>3 ppm</b></div><div>TDS-2 OUTLET<b>4 ppm</b></div></div>
+     <div class="bt"><span style="background:var(--red)">STOP</span><span style="background:var(--purple)">STERILIZE</span><span>RESET</span></div>
+    </div>
+   </div>
+   <p class="note">Sample screen: your numbers will differ.</p>
+  </div>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+ <a href="#setup">Set up your phone</a><a href="#colours">What the colours mean</a><a href="#buttons">Buttons</a><a href="#alerts">Alerts and what to do</a><a href="#touchscreen">The touchscreen</a><a href="#help">If something's wrong</a>
+</nav>
+
+<section class="band" id="setup">
+ <div class="wrap">
+  <h2>Set up your phone: two parts, about five minutes</h2>
+  <div class="two">
+   <div class="card">
+    <h3>1. The WQCS app (at home)</h3>
+    <p>Lets you watch the system and send commands. It only works when your phone is on the home WiFi.</p>
+    <ol class="steps">
+     <li>Join the home WiFi: <span class="blank">network name</span></li>
+     <li>In <b>Safari</b>, go to <code>http://192.168.50.140/</code></li>
+     <li>Tap <b>Share</b>, then <b>Add to Home Screen</b>. It appears as <b>WQCS</b>.</li>
+     <li>The first time you tap a button, it asks for the command PIN: <span class="blank">ask the owner</span>. Your phone remembers it.</li>
+    </ol>
+   </div>
+   <div class="card">
+    <h3>2. Alerts (anywhere)</h3>
+    <p>The system sends alerts through the free <b>ntfy</b> app. These reach you away from home too.</p>
+    <ol class="steps">
+     <li>Install <b>ntfy</b> from the App Store.</li>
+     <li>Tap <b>+</b> and subscribe to the WQCS topic: <span class="blank">ask the owner</span>. Keep it private: anyone with the name can read the alerts.</li>
+     <li>Allow notifications when asked.</li>
+     <li>In the WQCS app, tap <b>Send test alert</b> at the bottom. A test alert should arrive within a minute.</li>
+    </ol>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="colours">
+ <div class="wrap">
+  <h2>What the colours mean</h2>
+  <p>The banner at the top of the app and the touchscreen always says what the system is doing.</p>
+  <div class="key" id="key"></div>
+  <p style="margin-top:18px">The bars show how full each vessel is; small marks on a bar are its fill and empty levels. The chips under a bar light up when that valve, the heater or the pressure switch is on. The TDS numbers measure water purity: <b style="color:var(--green)">green</b> is good, <b style="color:var(--amber)">amber</b> (40–49 ppm) is getting high, <b style="color:var(--red)">red</b> (50 ppm or more) is too high.</p>
+ </div>
+</section>
+
+<section class="band" id="buttons">
+ <div class="wrap">
+  <h2>Buttons: the same in the app and on the touchscreen</h2>
+  <div class="btns">
+   <div class="card"><span class="pill" style="background:var(--green)">START</span> / <span class="pill" style="background:var(--red)">STOP</span><p>START runs the system normally; the button then turns into STOP. STOP closes every valve and turns the heater off. START asks you to confirm first.</p></div>
+   <div class="card"><span class="pill" style="background:var(--purple)">STERILIZE</span><p>Boils the water already in the boiler to sterilize it; it doesn't fill or make drinking water. Tap <b>CANCEL</b> (the same button) to stop it.</p></div>
+   <div class="card"><span class="pill" style="background:var(--grey)">RESET</span><p>Stops everything and clears any faults, leaving the system STOPPED. Tap START afterwards to run again.</p></div>
+   <div class="card"><span class="pill" style="background:#7f0000">ACK fault</span><p>Only shows during a fault. Clears it once you've dealt with the cause, and the system carries on. If the cause is still there, the fault comes straight back.</p></div>
+  </div>
+  <p style="margin-top:18px">Every command asks for the PIN. Five wrong PINs lock commands for one minute. <b>Change PIN</b> at the bottom of the app makes your phone forget the saved PIN. Cleaning and level settings are only on the touchscreen.</p>
+ </div>
+</section>
+
+<section class="band" id="alerts">
+ <div class="wrap">
+  <h2>Alerts and what to do</h2>
+  <div class="warn"><b>For any FAULT:</b> the system has already stopped distilling and closed its valves. Nothing needs doing in a hurry unless water is on the floor. If you see a leak, tap <b>STOP</b> and close the water supply valve at <span class="blank">where</span>.</div>
+  <div class="legend"><span><i style="background:var(--red)"></i>urgent: breaks through Focus</span><span><i style="background:var(--amber)"></i>high</span><span><i style="background:var(--blue)"></i>normal</span><span><i style="background:var(--green)"></i>for information</span></div>
+  <div class="al" id="al"></div>
+ </div>
+</section>
+
+<section class="band" id="touchscreen">
+ <div class="wrap">
+  <h2>The touchscreen</h2>
+  <p>It shows the same banner, levels and buttons as the app, plus a few things only the owner should use:</p>
+  <div class="fix">
+   <div><b>ACK (in the banner)</b>The same as ACK fault in the app. It also silences the alarm sound.</div>
+   <div><b>CLEAN</b>Guided boiler cleaning, step by step, over about two days. The touchscreen and alerts say what to do at each step; press <b>NEXT</b> when a step is done. Owner only.</div>
+   <div><b>LVL (levels)</b>The fill and empty levels for each vessel. Tap a row to pick it, then use the big <b>−</b> and <b>+</b> at the bottom, then <b>Save</b>. Owner only: don't tap <b>Defaults</b> unless asked.</div>
+   <div><b>CAL</b>Calibrates the scales under the vessels. Leave it alone.</div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="help">
+ <div class="wrap">
+  <h2>If something's wrong</h2>
+  <div class="fix" id="fix"></div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">
+  <p><b>Owner / who to call:</b> <span class="blank">name</span> <span class="blank">phone</span></p>
+  <p>Water supply shut-off: <span class="blank">where</span> · Distiller power switch: <span class="blank">where</span></p>
+ </div>
+</footer>
+
+<script>
+{
+const esc = s => s;
+const key = [
+ ["var(--green)","RUN - distilling","Making water. Normal."],
+ ["var(--green)","RUN - sterilizing","A STERILIZE cycle is running."],
+ ["var(--blue)","IDLE - filling boiler","Refilling the boiler before it heats. Normal."],
+ ["var(--amber)","STANDBY - transferring","Moving water from the collector to the reservoir. Normal.","dark"],
+ ["var(--amber)","STANDBY - no room","The reservoir is full, so distilling has paused. Use some water and it restarts by itself.","dark"],
+ ["var(--grey)","STOPPED","Someone tapped STOP or RESET. Tap START to run."],
+ ["var(--teal)","CLEANING","The boiler cleaning sequence is running from the touchscreen."],
+ ["var(--red)","FAULT ...","Stopped by a safety check. The banner names it; see Alerts below."],
+ ["var(--purple)","NO LINK TO PICO","The touchscreen can't hear the controller. See If something's wrong."],
+ ["var(--grey)","OFFLINE","The app can't reach the touchscreen: usually you're not on home WiFi."]
+];
+document.getElementById("key").innerHTML = key.map(([c,t,d,cls]) =>
+ `<div><span class="${cls||""}" style="background:${c}">${t}</span><p style="margin:0">${d}</p></div>`).join("");
+
+const al = [
+ ["u","WQCS FAULT: Boiler overflow","The boiler is heavier than it should ever be: too much water got in.","Check around the boiler for overfilling or a leak, and that the refill has stopped. ACK once it looks normal; call the owner if it comes back."],
+ ["u","WQCS FAULT: Refill timeout","The boiler took too long to fill.","Check the main water supply is on and has pressure. ACK to try again."],
+ ["u","WQCS FAULT: Refill valve stuck","The pressure switch says the refill valve isn't doing what it was told.","Tap STOP and call the owner. Don't keep ACKing it."],
+ ["u","WQCS FAULT: Collector overflow","The collector jar is close to overflowing: the transfer to the reservoir isn't happening.","Check the collector jar isn't overflowing. Call the owner."],
+ ["u","WQCS FAULT: Reservoir overflow","The reservoir is close to overflowing: the transfer may be stuck open.","Check for spills, then call the owner."],
+ ["u","WQCS FAULT: Transfer leak","Water is moving from the collector to the reservoir when it shouldn't.","Call the owner. ACK only if they say so."],
+ ["u","WQCS FAULT: Transfer not flowing (pump/valve)","A transfer started but the collector isn't emptying: pump, valve or tube problem.","Check the tube between the jars isn't kinked or off. ACK to try again; call the owner if it repeats."],
+ ["u","WQCS FAULT: TDS-1 distillate","The freshly distilled water isn't pure enough (50 ppm or more). Transfers to the reservoir are blocked.","Don't use water from the collector jar. Call the owner."],
+ ["u","WQCS FAULT: Sensor read failing","A scale or sensor stopped reading; everything was switched off.","Call the owner."],
+ ["u","WQCS FAULT: Pico control loop failed","The controller stopped working; everything was switched off.","Call the owner."],
+ ["u","WQCS FAULT: Cleaning: heater never reached temperature","During cleaning, the boiler didn't heat up in time.","Call the owner."],
+ ["h","WQCS: outlet TDS high","The water at the tap measures high (TDS-2, 50 ppm or more).","Don't drink from the tap until the owner has checked it."],
+ ["h","WQCS: no link to Pico","The touchscreen stopped hearing from the controller.","Look at the touchscreen. If it doesn't fix itself within a few minutes, call the owner."],
+ ["d","WQCS: reservoir full","Distilling has paused because there's nowhere to put more water.","Use or draw some water. It restarts by itself."],
+ ["d","WQCS cleaning: ...","A cleaning step is waiting for someone (add descaler, drain, replace the filter ...).","Go to the touchscreen, do what the alert says, then press NEXT."],
+ ["ok","WQCS link restored","The touchscreen is hearing from the controller again.","Nothing to do."]
+];
+document.getElementById("al").innerHTML = al.map(([c,t,m,d]) =>
+ `<div class="${c}"><h3>${t}</h3><p>${m}</p><p style="margin-top:6px"><b>Do:</b> ${d}</p></div>`).join("");
+
+const fix = [
+ ["The app says OFFLINE","Make sure your phone is on the home WiFi, not mobile data. If it still won't load, the touchscreen's address may have changed: tell the owner."],
+ ["Buttons are greyed out","The touchscreen has no link to the controller (purple banner). Wait a minute; if it stays, call the owner."],
+ ["\"wrong PIN\" or \"too many wrong PINs\"","Tap Change PIN, then send the command again with the right PIN. After five wrong tries, wait one minute."],
+ ["No alerts arriving","Open ntfy and check you're subscribed to the WQCS topic and notifications are allowed in iPhone Settings. Then tap Send test alert in the app."],
+ ["The touchscreen is beeping","An alarm is sounding for a fault. Tap ACK on the touchscreen once you've dealt with the cause."]
+];
+document.getElementById("fix").innerHTML = fix.map(([t,d]) => `<div><b>${t}</b>${d}</div>`).join("");
+}
+</script>
+</body>
+</html>
