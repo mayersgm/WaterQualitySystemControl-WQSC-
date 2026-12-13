@@ -18,6 +18,8 @@ ROWS = (
     ("boiler_full", "Boiler FULL", "boiler", 50),
     ("collector_empty", "Collector EMPTY", "collector", 100),
     ("collector_full", "Collector FULL", "collector", 100),
+    # after FULL pauses distilling, it resumes only below this
+    ("collector_resume", "Collector RESUME", "collector", 100),
     # transfers stop here; the next starts once there's room for a batch
     ("reservoir_full", "Reservoir capacity", "reservoir", 100),
     # below this a transfer may start before the collector is FULL; 0 = off
@@ -26,6 +28,7 @@ ROWS = (
     ("refill_timeout_s", "Refill timeout", None, 10),
 )
 PAIRS = (("boiler_topoff", "boiler_full"), ("collector_empty", "collector_full"),
+         ("collector_empty", "collector_resume"), ("collector_resume", "collector_full"),
          ("reservoir_low", "reservoir_full"))
 OFF_WHEN_ZERO = ("reservoir_low",)
 
@@ -53,12 +56,12 @@ class SettingsScreen:
         self.rows = []
         self.val_lbls = {}
         for i, (key, text, vessel, step) in enumerate(ROWS):
-            row = w.box(self.scr, 0, 32 + i * 23, 320, 22, w.BG, radius=0)
+            row = w.box(self.scr, 0, 32 + i * 20, 320, 20, w.BG, radius=0)
             row.add_flag(lv.obj.FLAG.CLICKABLE)
             row.add_event_cb(lambda e, i=i: self._select(i), lv.EVENT.CLICKED, None)
-            w.label(row, text, color=w.MUTED).set_pos(8, 4)
+            w.label(row, text, color=w.MUTED).set_pos(8, 3)
             lbl = w.label(row, "--", w.FONT_M)
-            lbl.set_pos(150, 2)
+            lbl.set_pos(150, 1)
             self.val_lbls[key] = lbl
             self.rows.append(row)
         self.sel = 0

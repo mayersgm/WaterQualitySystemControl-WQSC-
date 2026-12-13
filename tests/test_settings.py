@@ -19,7 +19,8 @@ import widgets as w  # noqa: E402
 import settings  # noqa: E402
 
 LIMITS = {"boiler_topoff": 2550, "boiler_full": 2900, "collector_empty": 800,
-          "collector_full": 8000, "reservoir_full": 8000, "reservoir_low": 2500,
+          "collector_full": 8000,
+          "collector_resume": 6000, "reservoir_full": 8000, "reservoir_low": 2500,
           "refill_timeout_s": 200, "clean_level": 1900}
 
 

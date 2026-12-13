@@ -120,6 +120,9 @@ DEFAULT_LIMITS = {
     "boiler_full": 3600,        # prod: 3600 -- refill turns off at/above this
     "collector_empty": 300,    # prod: 300
     "collector_full": 10500,     # prod: 10500
+    "collector_resume": 7875,   # prod: 7875 (75% of FULL) -- after FULL pauses distilling,
+                               #   it resumes only once the collector is below this, so
+                               #   scale noise around FULL can't cycle the heater (2026-12-13)
     "reservoir_full": 10800,    # prod: 10800 -- usable reservoir capacity for the transfer rule
                                #   (must be >= COLLECTOR_OVERFLOW_G, see limits.py)
     "reservoir_low": 3000,      # prod: 3000 -- below this a transfer may start before the
@@ -179,7 +182,7 @@ CMD_CLEAN = "CLEAN"
 STATE_FAULT = "FAULT"
 STATE_STOPPED = "STOPPED"
 STATE_CLEAN = "CLEAN"
-STATE_STANDBY = "STANDBY"      # collector AND reservoir both full -- paused
+STATE_STANDBY = "STANDBY"      # collector reached FULL -- paused until below RESUME
 STATE_RUN = "RUN"              # actively distilling or sterilizing
 STATE_IDLE = "IDLE"            # commanded START but not yet heating (e.g. boiler still filling)
 
@@ -233,6 +236,8 @@ class Wqcs:
         self.refill_open = False
         self.refill_started_at = None
         self.transfer_active = False
+        # set when the collector reaches FULL, cleared once it is below RESUME
+        self.collector_paused = False
         # leak-check references, re-armed whenever the transfer valve closes
         self._leak_ref_collector = None
         self._leak_ref_reservoir = None
@@ -251,6 +256,7 @@ class Wqcs:
         self._db_boiler_overflow = Debounce()
         self._db_collector_full = Debounce()
         self._db_collector_empty = Debounce()
+        self._db_collector_resume = Debounce()
         self._db_reservoir_full = Debounce()
         self._db_reservoir_low = Debounce()
         self._db_collector_overflow = Debounce()
@@ -505,6 +511,7 @@ class Wqcs:
         boiler_topoff = self._db_boiler_topoff.check(boiler_g < lim["boiler_topoff"])
         collector_full = self._db_collector_full.check(collector_g >= lim["collector_full"])
         collector_empty = self._db_collector_empty.check(collector_g <= lim["collector_empty"])
+        collector_resume = self._db_collector_resume.check(collector_g < lim["collector_resume"])
         reservoir_full = self._db_reservoir_full.check(reservoir_g >= lim["reservoir_full"])
         reservoir_low = self._db_reservoir_low.check(reservoir_g < lim["reservoir_low"])
         # Capacity rule: a transfer only starts if the reservoir can take the
@@ -537,13 +544,18 @@ class Wqcs:
                 self.faults[plan["fault"]] = True
                 any_fault = True
 
-        # STANDBY: the collector is at/above FULL, whatever the reservoir holds
+        # STANDBY: the collector reached FULL, whatever the reservoir holds
         # (little headroom above FULL, and a 3 gal transfer takes minutes).
         # Production pauses; if the reservoir has room the transfer drains the
         # collector meanwhile, and production resumes once the collector drops
-        # below FULL. If the reservoir is full, STANDBY holds until it is drawn
-        # down.
-        downstream_full = collector_full
+        # below RESUME. If the reservoir is full, STANDBY holds until it is
+        # drawn down. Until 2026-12-13 production resumed just below FULL, and
+        # scale noise around FULL cycled the heater on and off.
+        if collector_full:
+            self.collector_paused = True
+        elif collector_resume:
+            self.collector_paused = False
+        downstream_full = self.collector_paused
 
         if cleaning:
             main_close = (any_fault or not plan["main"]
@@ -612,8 +624,10 @@ class Wqcs:
         # collector overflow does NOT block it: transferring relieves it.
         blocked = (self.faults["tds1"] or self.faults["transfer_leak"]
                    or self.faults["transfer_stall"] or self.faults["reservoir_overflow"])
-        # Starts when the collector is FULL, or early when the reservoir is
-        # below LOW and the collector holds a useful batch, and only if the
+        # Starts when the collector is FULL (and again whenever there's room
+        # while production stays paused, i.e. until the collector is below
+        # RESUME), or early when the reservoir is below LOW and the collector
+        # holds a useful batch, and only if the
         # reservoir has room for at least a batch. It moves whatever fits:
         # it stops at collector EMPTY or reservoir FULL, whichever comes
         # first, and the next batch starts once the reservoir is drawn down.
@@ -624,7 +638,7 @@ class Wqcs:
         # CLEAN: only step 1 (still normal water) may transfer
         may_transfer = active or (cleaning and plan["transfer"])
         if (not self.transfer_active and may_transfer and not blocked
-                and (collector_full or early) and transfer_room):
+                and (self.collector_paused or early) and transfer_room):
             self.transfer_active = True
             self._leak_ref_collector = self._leak_ref_reservoir = None
         if self.transfer_active and (not may_transfer or blocked or collector_empty

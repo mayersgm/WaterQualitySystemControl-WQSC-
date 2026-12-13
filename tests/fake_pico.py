@@ -94,7 +94,8 @@ class Value:
 # don't depend on DEFAULT_LIMITS in Pico/main.py (production values since
 # 2026-12-11, when the system went live).
 TEST_LIMITS = {"boiler_topoff": 300, "boiler_full": 600, "collector_empty": 100,
-               "collector_full": 500, "reservoir_full": 1000, "reservoir_low": 300,
+               "collector_full": 500, "collector_resume": 300,
+               "reservoir_full": 1000, "reservoir_low": 300,
                "refill_timeout_s": 90, "clean_level": 1900}
 
 

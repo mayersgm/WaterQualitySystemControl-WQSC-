@@ -9,7 +9,7 @@ from limits import Limits  # noqa: E402
 
 PROD = {
     "boiler_topoff": 3200, "boiler_full": 3600,
-    "collector_empty": 300, "collector_full": 10500,
+    "collector_empty": 300, "collector_full": 10500, "collector_resume": 7875,
     "reservoir_full": 10800, "reservoir_low": 3000,
     "refill_timeout_s": 300, "clean_level": 1900,
 }
@@ -36,12 +36,32 @@ class LimitsTest(unittest.TestCase):
     def test_limits_json_without_reservoir_low_gets_the_default(self):
         # limits.json saved by firmware from before reservoir_low was re-added
         import json
-        old = {k: v for k, v in PROD.items() if k != "reservoir_low"}
+        old = {k: v for k, v in PROD.items()
+               if k not in ("reservoir_low", "collector_resume")}
         with open(self.path, "w") as f:
             json.dump(dict(old, collector_full=6000), f)
         lim = self.make()
         self.assertEqual(lim["collector_full"], 6000)
         self.assertEqual(lim["reservoir_low"], 3000)
+        self.assertEqual(lim["collector_resume"], 4500)   # 75% of the saved FULL
+
+    def test_limits_json_from_before_resume_keeps_the_operator_values(self):
+        # the live Pico's limits.json (2026-12-13) has no collector_resume; the
+        # fixed 7875 default would not fit a lower FULL and throw the file out
+        import json
+        old = {k: v for k, v in PROD.items() if k != "collector_resume"}
+        with open(self.path, "w") as f:
+            json.dump(dict(old, collector_full=8000, boiler_full=3500), f)
+        lim = self.make()
+        self.assertEqual((lim["collector_full"], lim["boiler_full"]), (8000, 3500))
+        self.assertEqual(lim["collector_resume"], 6000)
+
+    def test_resume_must_sit_between_empty_and_full(self):
+        lim = self.make()
+        self.assertIn("RESUME", lim.update({"collector_resume": 10400}))  # < 200 below FULL
+        self.assertIn("RESUME", lim.update({"collector_resume": 400}))    # < 200 above EMPTY
+        self.assertEqual(lim["collector_resume"], 7875)
+        self.assertIsNone(lim.update({"collector_resume": 9000}))
 
     def test_reservoir_smaller_than_collector_is_allowed(self):
         # partial transfers (2026-12-02): no need to hold a whole collector

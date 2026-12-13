@@ -31,7 +31,7 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
 ## Repo layout
 - `Pico/` — controller firmware. `ESP-S32CI/` — HMI firmware.
 - `tests/` — host tests with a fake Pico (`fake_pico.py`). Run from the repo root:
-  `python3 -m unittest discover tests` (143 pass as of 2026-12-09). Don't use
+  `python3 -m unittest discover tests` (147 pass as of 2026-12-13). Don't use
   `pytest` from the root: the legacy `code.py` shadows Python's `code` module and
   pytest crashes on startup.
 - `tools/` — `esp_deploy.py`, `serial_log.py`, `scale_monitor.py`, `wqcs_logger.py`
@@ -79,6 +79,14 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
   +0.05 mm Z-offset; K1 Max slicer presets are in `CAD/JARS/slicer/`.
 
 ## Next steps
+0. **Flash the collector RESUME change (2026-12-13, not yet on the live unit):**
+   distilling paused at collector FULL now resumes only below a new
+   `collector_resume` limit (default 7875 g, 75% of FULL; LEVELS row "Collector
+   RESUME"), because scale noise around FULL was cycling the heater. Flash
+   `Pico/main.py` + `Pico/limits.py` to the Pico and `ESP-S32CI/settings.py` to
+   the display, from the basement Mac. The live `limits.json` has no
+   `collector_resume`, so the Pico sets it to 75% of the saved FULL; check
+   LEVELS shows it after the flash.
 1. **Raspberry Pi 4 logger:** set up the Pi (Raspberry Pi OS Lite, SSH, home WiFi,
    reserved address), then install `tools/wqcs_logger.py` with
    `tools/wqcs-logger.service` (install steps in the service file; the user name

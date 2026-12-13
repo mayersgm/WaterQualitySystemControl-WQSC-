@@ -22,7 +22,8 @@ KEYS = (
     "boiler_topoff",    # refill turns on below this
     "boiler_full",      # refill turns off at/above this
     "collector_empty",  # transfer stops at/below this
-    "collector_full",   # transfer may start at/above this
+    "collector_full",   # transfer may start at/above this; distilling pauses here
+    "collector_resume",  # distilling resumes below this after FULL paused it
     "reservoir_full",   # usable reservoir capacity; transfer stops at/above this
     "reservoir_low",    # transfer may start early below this (0 = off)
     "refill_timeout_s",  # seconds; a refill still running after this faults
@@ -77,6 +78,12 @@ class Limits:
             return "Boiler FULL must be %d g above the refill level" % MIN_GAP_G
         if v["collector_empty"] + MIN_GAP_G > v["collector_full"]:
             return "Collector FULL must be %d g above EMPTY" % MIN_GAP_G
+        # RESUME must sit above EMPTY, or a transfer (which stops at EMPTY)
+        # could leave the collector above RESUME and production paused for good
+        if v["collector_empty"] + MIN_GAP_G > v["collector_resume"]:
+            return "Collector RESUME must be %d g above EMPTY" % MIN_GAP_G
+        if v["collector_resume"] + MIN_GAP_G > v["collector_full"]:
+            return "Collector FULL must be %d g above RESUME" % MIN_GAP_G
         if v["reservoir_low"] and v["reservoir_low"] + MIN_GAP_G > v["reservoir_full"]:
             return "Reservoir capacity must be %d g above LOW" % MIN_GAP_G
         for vessel in ("boiler", "collector", "reservoir"):
@@ -113,6 +120,11 @@ class Limits:
             return
         merged = dict(self.defaults)
         merged.update({k: stored[k] for k in KEYS if k in stored})
+        if "collector_resume" not in stored:
+            # saved before RESUME existed (2026-12-13): 75% of the saved FULL,
+            # so the operator's other levels aren't thrown out for a default
+            # that doesn't fit them
+            merged["collector_resume"] = round(merged["collector_full"] * 0.75 / 25) * 25
         err = self.validate(merged)
         if err:
             # e.g. the fixed safety constants changed since this was saved

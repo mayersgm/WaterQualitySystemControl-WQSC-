@@ -118,7 +118,10 @@ SET:<KEY>=<g>,<KEY>=<g>,...        # change several atomically (validated as a s
 RESET_LIMITS                       # restore default setpoints
 ```
 Adjustable keys (`Pico/limits.py`): `BOILER_TOPOFF`, `BOILER_FULL`,
-`COLLECTOR_EMPTY`, `COLLECTOR_FULL`, `RESERVOIR_FULL` (the reservoir's usable
+`COLLECTOR_EMPTY`, `COLLECTOR_FULL`, `COLLECTOR_RESUME` (after FULL pauses
+distilling, it resumes only below this; at least 200 g above EMPTY and 200 g
+below FULL; default 7875 g, 75% of FULL; added 2026-12-13),
+`RESERVOIR_FULL` (the reservoir's usable
 capacity for the transfer rule; shown as "Reservoir capacity" on the HMI),
 `RESERVOIR_LOW` (early-transfer trigger, 0 = off; must be 200 g below
 `RESERVOIR_FULL` when set), and `REFILL_TIMEOUT_S` (seconds, 10-1800; "Refill
@@ -136,7 +139,8 @@ values unchanged.
 `RESET_LIMITS`, not part of the 1 Hz status stream):
 ```json
 {"limits":{"boiler_topoff":3200,"boiler_full":3600,"collector_empty":300,
- "collector_full":10500,"reservoir_full":10800,"reservoir_low":3000},
+ "collector_full":10500,"collector_resume":7875,"reservoir_full":10800,
+ "reservoir_low":3000,"refill_timeout_s":300,"clean_level":1900},
  "ok":true,"err":null}
 ```
 On rejection, `ok` is false, `err` gives the reason, and `limits` shows the
@@ -164,7 +168,7 @@ the FIFO).
 `cmd` is what the operator last sent; `state` is what the system is actually
 doing right now, one of:
 - `RUN` — actively distilling (`START`, downstream not full) or sterilizing (`STERILIZE`)
-- `STANDBY` — commanded `START` but paused because the collector is at/above FULL, whatever the reservoir holds. If the reservoir has room the transfer drains the collector meanwhile (HMI: "STANDBY - transferring"), otherwise it waits for the reservoir to be drawn down ("STANDBY - no room"). Production resumes once the collector drops below FULL.
+- `STANDBY` — commanded `START` but paused because the collector is at/above FULL, whatever the reservoir holds. If the reservoir has room the transfer drains the collector meanwhile (HMI: "STANDBY - transferring"), otherwise it waits for the reservoir to be drawn down ("STANDBY - no room"). Production resumes once the collector drops below RESUME (7875 g by default). Until 2026-12-13 it resumed as soon as the collector dropped below FULL, and on the live system the collector scale's reading wobbling around FULL switched distilling on and off; the gap between FULL and RESUME stops that.
 - `STOPPED` — `STOP` or `RESET` (RESET reported `IDLE` before 2026-12-06)
 - `CLEAN` — the guided cleaning sequence is running (section 10); the status
   line then carries `"clean": {"step", "phase", "left_s", "wait", "ready",
@@ -197,7 +201,7 @@ does the actual metering/on-off. The main valve force-closes on any of:
 - TDS-1 fault (halt distillation — no point admitting more source water)
 - refill timeout (refill valve stuck open past its failsafe cap)
 - **refill solenoid stuck** (see below — cross-checked via the pressure switch)
-- the `STANDBY` condition (collector at/above FULL)
+- the `STANDBY` condition (collector reached FULL, until it is below RESUME)
 - collector overflow (fixed ceiling — e.g. transfer valve stuck closed or pump dead)
 - reservoir overflow (fixed ceiling — e.g. transfer valve stuck open)
 - transfer stall: with the transfer open, the collector hasn't dropped
@@ -273,14 +277,16 @@ overflow ceiling whatever the timeout is set to.
 
 ## 7. Transfer rule and collector/reservoir protection (added 2026-09-29)
 
-- A transfer starts when the collector is FULL **and** the reservoir has room
+- A transfer starts when the collector is FULL (or still above RESUME after
+  reaching FULL, i.e. production is still paused) **and** the reservoir has room
   for at least a batch: `reservoir + 200 g ≤ reservoir FULL`
   (`TRANSFER_MIN_BATCH_G`, so the booster pump never cycles on a few grams). It
   **moves whatever fits**, stopping when the collector reaches EMPTY or the
   reservoir reaches FULL, whichever comes first; the next batch starts once the
   reservoir has been drawn down by a batch. Production pauses (STANDBY)
-  whenever the collector is at/above FULL, even while a transfer is draining
-  it (user rule 2026-09-29).
+  once the collector reaches FULL, even while a transfer is draining it (user
+  rule 2026-09-29), and resumes when the collector is below RESUME
+  (2026-12-13).
 - **History.** 2026-09-29 to 2026-12-02 a transfer waited until the reservoir
   could take the collector's *entire* contents. With a 9 gal reservoir that was
   fine; with the 3 gal reservoir (same size as the collector) a full collector

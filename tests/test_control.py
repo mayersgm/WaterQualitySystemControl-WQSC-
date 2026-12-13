@@ -69,16 +69,37 @@ class ControlTest(unittest.TestCase):
 
     def test_full_collector_pauses_even_when_it_fits(self):
         # user rule 2026-09-29: collector at/above FULL -> STANDBY whatever the
-        # reservoir holds; the transfer drains it meanwhile, production resumes
-        # once the collector is back below FULL.
+        # reservoir holds; the transfer drains it meanwhile. Production resumes
+        # once the collector is below RESUME (2026-12-13; was: below FULL).
         self.set(collector=520, reservoir=0)
         s = self.step()
         self.assertEqual((s["state"], s["heater"], s["valves"]["main"]), ("STANDBY", 0, 0))
         self.assertEqual(s["valves"]["transfer"], 1)
-        self.set(collector=400, reservoir=120)       # drained below FULL
+        self.set(collector=400, reservoir=120)       # below FULL, above RESUME
+        s = self.step()
+        self.assertEqual((s["state"], s["heater"]), ("STANDBY", 0))
+        self.set(collector=250, reservoir=270)       # below RESUME
         s = self.step()
         self.assertEqual((s["state"], s["heater"]), ("RUN", 1))
         self.assertEqual(s["valves"]["transfer"], 1)  # keeps going to EMPTY
+
+    def test_scale_noise_at_full_does_not_cycle_the_heater(self):
+        # live system 2026-12-13: the collector reading wobbling around FULL
+        # switched distilling on and off. Reservoir full, so nothing transfers.
+        self.set(collector=505, reservoir=1000)
+        self.assertEqual(self.step()["state"], "STANDBY")
+        for g in (495, 505, 490, 510, 480) * 2:
+            self.set(collector=g)
+            s = self.step()
+            self.assertEqual((s["state"], s["heater"], s["valves"]["main"]), ("STANDBY", 0, 0))
+
+    def test_paused_collector_keeps_transferring_as_room_appears(self):
+        # a partial batch left the collector between RESUME and FULL: it must
+        # not wait for reservoir LOW to move more, or the household runs short
+        self.set(collector=520, reservoir=900)
+        self.step()
+        self.set(collector=450, reservoir=750)       # paused, room for a batch
+        self.assertEqual(self.step()["valves"]["transfer"], 1)
 
     def test_production_pauses_if_total_outgrows_capacity_mid_transfer(self):
         # bench case 2026-09-29: transfer running, then the total grew to
