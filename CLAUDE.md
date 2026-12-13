@@ -79,14 +79,22 @@ that this design replaced. `LoadCells/` is the early load-cell prototype.
   +0.05 mm Z-offset; K1 Max slicer presets are in `CAD/JARS/slicer/`.
 
 ## Next steps
-0. **Flash the collector RESUME change (2026-12-13, not yet on the live unit):**
-   distilling paused at collector FULL now resumes only below a new
-   `collector_resume` limit (default 7875 g, 75% of FULL; LEVELS row "Collector
-   RESUME"), because scale noise around FULL was cycling the heater. Flash
-   `Pico/main.py` + `Pico/limits.py` to the Pico and `ESP-S32CI/settings.py` to
-   the display, from the basement Mac. The live `limits.json` has no
-   `collector_resume`, so the Pico sets it to 75% of the saved FULL; check
-   LEVELS shows it after the flash.
+0. **FLASH PENDING, basement Mac: collector RESUME change (commit 5b3461c,
+   2026-12-13; not yet on the live unit).** Distilling paused at collector FULL
+   now resumes only below a new `collector_resume` limit (default 7875 g, 75%
+   of FULL; LEVELS row "Collector RESUME"), because scale noise around FULL was
+   cycling the heater. Steps:
+   1. Let iCloud finish syncing; check `git log -1` shows 5b3461c or later and
+      `python3 -m unittest discover tests` passes (147).
+   2. Pico: copy `Pico/main.py` and `Pico/limits.py` (the only Pico files
+      changed). The Pico boots STOPPED, so press START afterwards.
+   3. Display: `python3 tools/esp_deploy.py settings.py`.
+   4. Check: LEVELS shows "Collector RESUME" at 75% of the saved FULL (the
+      live `limits.json` has no RESUME yet, so the Pico derives it) and all 8
+      rows fit above the -/+ buttons (rows were shrunk from 23 to 20 px).
+      Then watch one fill: STANDBY at FULL, RUN again only below RESUME.
+   5. No commits from the basement Mac; delete this step from the main Mac
+      once the user confirms the flash.
 1. **Raspberry Pi 4 logger:** set up the Pi (Raspberry Pi OS Lite, SSH, home WiFi,
    reserved address), then install `tools/wqcs_logger.py` with
    `tools/wqcs-logger.service` (install steps in the service file; the user name
