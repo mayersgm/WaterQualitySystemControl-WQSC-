@@ -17,6 +17,10 @@ class ControlTest(unittest.TestCase):
         # "healthy" so the unrelated stuck-solenoid check never trips here
         self.w.cmd = "START"
         self.set(boiler=600, collector=0, reservoir=0)
+        # already running and not paused at FULL (as if it had filled from
+        # empty); a fresh boot instead decides this from its first reading --
+        # see the restart tests
+        self.w.collector_paused = False
 
     def tearDown(self):
         os.chdir(self._cwd)
@@ -92,6 +96,34 @@ class ControlTest(unittest.TestCase):
             self.set(collector=g)
             s = self.step()
             self.assertEqual((s["state"], s["heater"], s["valves"]["main"]), ("STANDBY", 0, 0))
+
+    # -- restart: the FULL-pause latch is decided by the first reading --
+    def restart(self):
+        """Fresh Wqcs on the same fake sensors, as after a flash/power cut."""
+        old = self.w
+        self.w = self.main.Wqcs()
+        self.w.scales, self.w.thermistor, self.w.tds1, self.w.tds2 = (
+            old.scales, old.thermistor, old.tds1, old.tds2)
+        self.w.cmd = "START"
+
+    def test_restart_between_resume_and_full_starts_paused(self):
+        # 2026-12-13 live unit: reflashed with the collector between RESUME and
+        # FULL, then START distilled on instead of staying paused
+        self.set(collector=400, reservoir=0)        # RESUME 300 < 400 < FULL 500
+        self.restart()
+        s = self.step()
+        self.assertEqual((s["state"], s["heater"], s["valves"]["main"]), ("STANDBY", 0, 0))
+        self.assertEqual(s["valves"]["transfer"], 1)   # drains toward RESUME
+        self.set(collector=290, reservoir=110)         # below RESUME
+        self.assertEqual(self.step()["heater"], 1)
+
+    def test_restart_below_resume_distills(self):
+        self.set(collector=250, reservoir=0)
+        self.restart()
+        s = self.step()
+        self.assertEqual((s["state"], s["heater"]), ("RUN", 1))
+        self.set(collector=450)                        # filling into the band
+        self.assertEqual(self.step()["heater"], 1)     # keeps going until FULL
 
     def test_paused_collector_keeps_transferring_as_room_appears(self):
         # a partial batch left the collector between RESUME and FULL: it must

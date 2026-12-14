@@ -236,8 +236,10 @@ class Wqcs:
         self.refill_open = False
         self.refill_started_at = None
         self.transfer_active = False
-        # set when the collector reaches FULL, cleared once it is below RESUME
-        self.collector_paused = False
+        # set when the collector reaches FULL, cleared once it is below RESUME.
+        # None until the first sensor pass: a restart (flash, power cut) loses
+        # the latch, so the first reading decides it -- see _control_step.
+        self.collector_paused = None
         # leak-check references, re-armed whenever the transfer valve closes
         self._leak_ref_collector = None
         self._leak_ref_reservoir = None
@@ -551,6 +553,12 @@ class Wqcs:
         # below RESUME. If the reservoir is full, STANDBY holds until it is
         # drawn down. Until 2026-12-13 production resumed just below FULL, and
         # scale noise around FULL cycled the heater on and off.
+        if self.collector_paused is None:
+            # First pass after a restart: whether production had paused at FULL
+            # is unknown, so anything at or above RESUME starts out paused (and
+            # transfers down). Until 2026-12-13 it started unpaused, so a reboot
+            # with the collector between RESUME and FULL distilled on to FULL.
+            self.collector_paused = collector_g >= lim["collector_resume"]
         if collector_full:
             self.collector_paused = True
         elif collector_resume:

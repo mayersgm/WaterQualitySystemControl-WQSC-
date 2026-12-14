@@ -29,7 +29,7 @@ STATE_STYLE = {
 # setpoints drawn as markers on each vessel (FULL is the top of the bar)
 MARKERS = {
     "boiler": ("boiler_topoff", "boiler_full"),
-    "collector": ("collector_empty", "collector_full"),
+    "collector": ("collector_empty", "collector_resume", "collector_full"),
     "reservoir": ("reservoir_low", "reservoir_full"),
 }
 
@@ -61,7 +61,10 @@ class _Vessel:
         self.bar.set_style_bg_color(w.WATER, lv.PART.INDICATOR)
         self.markers = {}
         for key in MARKERS[name]:
-            m = w.box(self.panel, 4, BAR_Y, 48, 2, w.AMBER, radius=0)
+            # RESUME (production restarts below it after a FULL pause) in teal,
+            # so it isn't mistaken for the amber fill/drain setpoints
+            color = w.TEAL if key.endswith("_resume") else w.AMBER
+            m = w.box(self.panel, 4, BAR_Y, 48, 2, color, radius=0)
             m.add_flag(lv.obj.FLAG.HIDDEN)
             self.markers[key] = m
         self.grams = w.label(self.panel, "--", w.FONT_M)
